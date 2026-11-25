@@ -1,0 +1,571 @@
+import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { fetchFile, toBlobURL } from '@ffmpeg/util';
+import { ClipItem, ProcessingSettings, VideoFile } from '../types';
+import { calculateClipPlan, ClipSegment, formatTime, generateThumbnailFromBlob } from '../utils/formatters';
+import { BGM_TRACKS } from '../constants/presets';
+
+class FFmpegService {
+  private ffmpeg: FFmpeg | null = null;
+  private isLoaded: boolean = false;
+  private loadPromise: Promise<void> | null = null;
+  private logBuffer: string[] = [];
+
+  /**
+   * Initializes FFmpeg with local assets or fallback CDN
+   */
+  public async load(): Promise<void> {
+    if (this.isLoaded && this.ffmpeg) return;
+    if (this.loadPromise) return this.loadPromise;
+
+    this.loadPromise = (async () => {
+      const ffmpeg = new FFmpeg();
+
+      ffmpeg.on('log', ({ message }) => {
+        this.logBuffer.push(message);
+        if (this.logBuffer.length > 100) {
+          this.logBuffer.shift();
+        }
+        if (message.includes('Error') || message.includes('failed') || message.includes('Invalid')) {
+          console.warn('[FFmpeg Log]:', message);
+        }
+      });
+
+      try {
+        const baseLocal = window.location.origin + '/ffmpeg';
+        const coreURL = await toBlobURL(`${baseLocal}/ffmpeg-core.js`, 'text/javascript');
+        const wasmURL = await toBlobURL(`${baseLocal}/ffmpeg-core.wasm`, 'application/wasm');
+
+        await ffmpeg.load({ coreURL, wasmURL });
+        this.ffmpeg = ffmpeg;
+        this.isLoaded = true;
+      } catch (localErr) {
+        console.warn('Local FFmpeg core load failed, trying CDN fallback...', localErr);
+        try {
+          const cdnURL = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/esm';
+          const coreURL = await toBlobURL(`${cdnURL}/ffmpeg-core.js`, 'text/javascript');
+          const wasmURL = await toBlobURL(`${cdnURL}/ffmpeg-core.wasm`, 'application/wasm');
+
+          await ffmpeg.load({ coreURL, wasmURL });
+          this.ffmpeg = ffmpeg;
+          this.isLoaded = true;
+        } catch (cdnErr) {
+          this.loadPromise = null;
+          throw new Error('Failed to initialize local video processing engine (FFmpeg).');
+        }
+      }
+    })();
+
+    return this.loadPromise;
+  }
+
+  /**
+   * Returns recent log lines for debugging errors
+   */
+  public getRecentLogs(): string {
+    const primaryError = this.logBuffer.find((l) =>
+      /error|failed|invalid|cannot|unable|corrupt/i.test(l) &&
+      !l.includes('Conversion failed') &&
+      !l.includes('Aborted()') &&
+      !l.includes('Error marking filters as finished') &&
+      !l.includes('left in the queue on closing')
+    );
+    if (primaryError) {
+      return primaryError;
+    }
+    return this.logBuffer.slice(-5).join(' | ');
+  }
+
+  /**
+   * Resets and cleans up FFmpeg instance, freeing linear WebAssembly heap memory
+   */
+  public async reset(): Promise<void> {
+    try {
+      if (this.ffmpeg) {
+        await this.ffmpeg.terminate();
+      }
+    } catch {
+      // ignore
+    }
+    this.ffmpeg = null;
+    this.isLoaded = false;
+    this.loadPromise = null;
+    this.logBuffer = [];
+  }
+
+  /**
+   * Probes duration and video codec directly from video file container via FFmpeg
+   */
+  public async probeDuration(inputVirtualName: string): Promise<{ duration: number | null; codec?: string }> {
+    if (!this.ffmpeg) return { duration: null };
+    try {
+      this.logBuffer = [];
+      await this.ffmpeg.exec(['-i', inputVirtualName]);
+      const fullLog = this.logBuffer.join('\n');
+
+      let codec: string | undefined;
+      const codecMatch = fullLog.match(/Video:\s*([a-zA-Z0-9_\-]+)/i);
+      if (codecMatch) {
+        codec = codecMatch[1].toUpperCase();
+      }
+
+      const match = fullLog.match(/Duration:\s*(\d+):(\d+):(\d+(\.\d+)?)/);
+      if (match) {
+        const hrs = parseInt(match[1], 10);
+        const mins = parseInt(match[2], 10);
+        const secs = parseFloat(match[3]);
+        const total = hrs * 3600 + mins * 60 + secs;
+        if (total > 0 && isFinite(total)) {
+          return { duration: total, codec };
+        }
+      }
+      return { duration: null, codec };
+    } catch {
+      // ignore
+    }
+    return { duration: null };
+  }
+
+  /**
+   * Prepares and writes the selected BGM audio track into FFmpeg virtual filesystem
+   */
+  private async prepareBgm(settings: ProcessingSettings): Promise<string | null> {
+    if (!settings.bgm.enabled || !this.ffmpeg) return null;
+
+    try {
+      const bgmVirtualName = 'bgm_audio.wav';
+
+      let audioSource: File | Blob | string | null = null;
+
+      if (settings.bgm.selectedTrackId === 'custom' && settings.bgm.customFile) {
+        audioSource = settings.bgm.customFile;
+      } else {
+        const preset = BGM_TRACKS.find((t) => t.id === settings.bgm.selectedTrackId) || BGM_TRACKS[0];
+        const res = await fetch(preset.url);
+        if (!res.ok) throw new Error('BGM preset file could not be loaded');
+        audioSource = await res.blob();
+      }
+
+      if (audioSource) {
+        let audioData: Uint8Array | null = await fetchFile(audioSource);
+        await this.ffmpeg.writeFile(bgmVirtualName, audioData);
+        audioData = null; // Free JS memory
+        return bgmVirtualName;
+      }
+    } catch (e) {
+      console.warn('Failed to prepare BGM track, continuing without BGM:', e);
+    }
+    return null;
+  }
+
+  /**
+   * Cuts a single segment with optional 9:16 templates and optional BGM audio mixing
+   */
+  private async cutSegment(
+    video: VideoFile,
+    inputName: string,
+    bgmVirtualName: string | null,
+    segment: ClipSegment,
+    settings: ProcessingSettings,
+    outputIndex: number
+  ): Promise<Uint8Array> {
+    if (!this.ffmpeg) throw new Error('FFmpeg not initialized');
+
+    const outputName = `out_${outputIndex}.mp4`;
+    const ssStr = segment.startTime.toFixed(3);
+    const durStr = segment.duration.toFixed(3);
+
+    try {
+      await this.ffmpeg.deleteFile(outputName);
+    } catch {
+      // ignore
+    }
+
+    const hasBgm = Boolean(bgmVirtualName && settings.bgm.enabled);
+
+    // 1. Fast Stream Copy Optimization (lossless, instant <0.5s per clip)
+    // Only used when original aspect ratio is requested and no BGM mixing is enabled
+    if (settings.cropAspect === 'original' && settings.mode === 'fast' && !hasBgm) {
+      try {
+        const fastArgs = [
+          '-ss', ssStr,
+          '-i', inputName,
+          '-t', durStr,
+          '-c', 'copy',
+          outputName,
+        ];
+
+        const exitCode = await this.ffmpeg.exec(fastArgs);
+
+        if (exitCode === 0) {
+          const fileData = await this.ffmpeg.readFile(outputName);
+          let uint8: Uint8Array;
+          if (fileData instanceof Uint8Array) {
+            uint8 = fileData;
+          } else if (typeof fileData === 'string') {
+            uint8 = new TextEncoder().encode(fileData);
+          } else {
+            uint8 = new Uint8Array(fileData as unknown as ArrayBuffer);
+          }
+
+          if (uint8.byteLength > 1024) {
+            await this.ffmpeg.deleteFile(outputName);
+            return uint8;
+          }
+        }
+      } catch (e) {
+        console.warn('Fast stream copy failed for segment, throwing for engine recovery:', e);
+        throw e;
+      }
+    }
+
+    // 2. Re-encoding (Templates, Aspect Ratio & BGM Audio Mixing)
+    const args: string[] = [
+      '-ss', ssStr,
+      '-i', inputName,
+    ];
+
+    if (hasBgm && bgmVirtualName) {
+      if (settings.bgm.loop) {
+        args.push('-stream_loop', '-1');
+      }
+      args.push('-i', bgmVirtualName);
+    }
+
+    // Video Filtering Logic (using exact integer dimensions calculated in JS)
+    let videoFilter = '';
+    if (settings.cropAspect === '9:16') {
+      const template = settings.templateStyle || 'blur';
+      const targetW = 1080;
+      const targetH = 1920;
+      const vw = video.width > 0 ? video.width : 640;
+      const vh = video.height > 0 ? video.height : 360;
+      const aspect = vw / vh;
+
+      if (template === 'crop') {
+        let scaleW: number;
+        let scaleH: number;
+        if (aspect > targetW / targetH) {
+          scaleH = targetH;
+          scaleW = Math.round((scaleH * aspect) / 2) * 2;
+        } else {
+          scaleW = targetW;
+          scaleH = Math.round((scaleW / aspect) / 2) * 2;
+        }
+        const cropX = Math.floor((scaleW - targetW) / 4) * 2;
+        const cropY = Math.floor((scaleH - targetH) / 4) * 2;
+        videoFilter = `[0:v]scale=${scaleW}:${scaleH},crop=1080:1920:${cropX}:${cropY}[vout]`;
+      } else {
+        // Fit inside 1080x1920 for pad / blur / header
+        let fitW: number;
+        let fitH: number;
+        if (aspect > targetW / targetH) {
+          fitW = targetW;
+          fitH = Math.round((fitW / aspect) / 2) * 2;
+        } else {
+          fitH = targetH;
+          fitW = Math.round((fitH * aspect) / 2) * 2;
+        }
+        const padX = Math.floor((targetW - fitW) / 4) * 2;
+        const padY = Math.floor((targetH - fitH) / 4) * 2;
+
+        if (template === 'header') {
+          videoFilter = `[0:v]scale=${fitW}:${fitH},pad=1080:1920:${padX}:${padY}:black,drawbox=y=0:h=260:color=black@0.9:t=fill[vout]`;
+        } else if (template === 'blur') {
+          // Ultra-fast 60fps WebAssembly blur: downscale background to 90x160, blur, scale up to 1080x1920
+          videoFilter =
+            `[0:v]split=2[v_bg][v_fg];` +
+            `[v_bg]scale=90:160,boxblur=2:1,scale=1080:1920[bg];` +
+            `[v_fg]scale=${fitW}:${fitH}[fg];` +
+            `[bg][fg]overlay=${padX}:${padY}:eof_action=endall[vout]`;
+        } else {
+          // Clean Letterbox (pad)
+          videoFilter = `[0:v]scale=${fitW}:${fitH},pad=1080:1920:${padX}:${padY}:black[vout]`;
+        }
+      }
+    } else {
+      // Ensure even width and height for H.264
+      videoFilter = '[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]';
+    }
+
+    // Audio Mixing Filter Logic
+    let audioFilter = '';
+    if (hasBgm) {
+      const origVol = settings.bgm.originalAudioVolume.toFixed(2);
+      const bgmVol = settings.bgm.bgmVolume.toFixed(2);
+
+      if (settings.bgm.originalAudioVolume <= 0.01) {
+        audioFilter = `[1:a]volume=${bgmVol},aresample=async=1[aout]`;
+      } else {
+        audioFilter = `[0:a]volume=${origVol}[va];[1:a]volume=${bgmVol}[ba];[va][ba]amix=inputs=2:duration=first:dropout_transition=2,aresample=async=1[aout]`;
+      }
+    }
+
+    if (videoFilter && audioFilter) {
+      args.push('-filter_complex', `${videoFilter};${audioFilter}`);
+      args.push('-map', '[vout]', '-map', '[aout]');
+    } else if (videoFilter) {
+      args.push('-filter_complex', videoFilter);
+      args.push('-map', '[vout]', '-map', '0:a?');
+    } else if (audioFilter) {
+      args.push('-filter_complex', audioFilter);
+      args.push('-map', '0:v', '-map', '[aout]');
+    } else {
+      args.push('-map', '0:v', '-map', '0:a?');
+    }
+
+    // Apply clip duration and encoder options
+    args.push(
+      '-t', durStr,
+      '-avoid_negative_ts', 'make_zero',
+      '-c:v', 'libx264',
+      '-preset', 'ultrafast',
+      '-crf', '24',
+      '-c:a', 'aac',
+      '-b:a', '128k',
+      '-ar', '44100',
+      '-max_muxing_queue_size', '9999',
+      outputName
+    );
+
+    let execRes = await this.ffmpeg.exec(args);
+
+    // If audio mixing failed because source video had no audio channel, fallback to pure BGM audio
+    if (execRes !== 0 && hasBgm) {
+      console.warn('Audio mix failed (likely silent source video), retrying with BGM audio only...');
+      const fallbackArgs = [
+        '-ss', ssStr,
+        '-i', inputName,
+        '-i', bgmVirtualName!,
+      ];
+      if (videoFilter) {
+        fallbackArgs.push('-filter_complex', `${videoFilter};[1:a]volume=${settings.bgm.bgmVolume.toFixed(2)}[aout]`);
+        fallbackArgs.push('-map', '[vout]', '-map', '[aout]');
+      } else {
+        fallbackArgs.push('-filter_complex', `[1:a]volume=${settings.bgm.bgmVolume.toFixed(2)}[aout]`);
+        fallbackArgs.push('-map', '0:v', '-map', '[aout]');
+      }
+      fallbackArgs.push(
+        '-t', durStr,
+        '-avoid_negative_ts', 'make_zero',
+        '-c:v', 'libx264',
+        '-preset', 'ultrafast',
+        '-crf', '24',
+        '-c:a', 'aac',
+        '-b:a', '128k',
+        '-ar', '44100',
+        '-max_muxing_queue_size', '9999',
+        outputName
+      );
+      execRes = await this.ffmpeg.exec(fallbackArgs);
+    }
+
+    if (execRes !== 0) {
+      const recentLogs = this.getRecentLogs();
+      if (/av1|Failed to get pixel format/i.test(recentLogs)) {
+        throw new Error(
+          `YouTube AV1 Codec Detected: This video is encoded in Google's AV1 format (av1). Browser WebAssembly cannot decode AV1 video frames for 9:16 vertical re-encoding. Please switch 'Aspect Ratio Format' to 'Original (Lossless / Fast)' to cut clips in ~0.2s without quality loss, or use an H.264 MP4 video.`
+        );
+      }
+      throw new Error(`FFmpeg failed (exit code ${execRes}): ${recentLogs || 'Check video format compatibility'}`);
+    }
+
+    const data = await this.ffmpeg.readFile(outputName);
+    let uint8: Uint8Array;
+    if (data instanceof Uint8Array) {
+      uint8 = data;
+    } else if (typeof data === 'string') {
+      uint8 = new TextEncoder().encode(data);
+    } else {
+      uint8 = new Uint8Array(data as unknown as ArrayBuffer);
+    }
+
+    await this.ffmpeg.deleteFile(outputName);
+    return uint8;
+  }
+
+  /**
+   * Processes all clips for a single video file sequentially with memory cleanup
+   */
+  public async processVideo(
+    video: VideoFile,
+    settings: ProcessingSettings,
+    onClipProgress: (currentClip: number, totalClips: number, clipName: string) => void,
+    isCancelled: () => boolean
+  ): Promise<ClipItem[]> {
+    await this.load();
+    if (!this.ffmpeg) throw new Error('FFmpeg failed to load');
+
+    const safeBaseName = video.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_\-]/g, '_');
+    const inputVirtualName = `in_${video.id.replace(/[^a-zA-Z0-9]/g, '')}.mp4`;
+
+    // Load file into FFmpeg virtual filesystem and free JS heap memory immediately
+    let inputData: Uint8Array | null = await fetchFile(video.file);
+    await this.ffmpeg.writeFile(inputVirtualName, inputData);
+    inputData = null; // Release 400MB+ from JavaScript memory heap
+
+    // If video duration or codec was not detected, probe container directly from FFmpeg
+    if (video.duration <= 0 || !video.codec) {
+      const probed = await this.probeDuration(inputVirtualName);
+      if (probed.duration && probed.duration > 0 && video.duration <= 0) {
+        video.duration = probed.duration;
+        video.formattedDuration = formatTime(probed.duration);
+      }
+      if (probed.codec && !video.codec) {
+        video.codec = probed.codec;
+      }
+    }
+
+    const segments = calculateClipPlan(
+      video.duration,
+      settings.clipDuration,
+      settings.rangeMode === 'custom' ? settings.rangeStart : 0,
+      settings.rangeMode === 'custom' ? settings.rangeEnd : undefined,
+      settings.maxClipsLimit,
+      settings.customStartPartIndex
+    );
+    if (segments.length === 0) {
+      try {
+        await this.ffmpeg.deleteFile(inputVirtualName);
+      } catch {
+        // ignore
+      }
+      return [];
+    }
+
+    // Prepare optional BGM
+    let bgmVirtualName = await this.prepareBgm(settings);
+
+    const generatedClips: ClipItem[] = [];
+    const padWidth = segments.some((s) => s.index >= 100) ? 3 : 2;
+
+    try {
+      for (let i = 0; i < segments.length; i++) {
+        if (isCancelled()) {
+          break;
+        }
+
+        const seg = segments[i];
+        const clipNum = String(seg.index).padStart(padWidth, '0');
+        const clipName = `${safeBaseName}_Part-${clipNum}.mp4`;
+
+        onClipProgress(i + 1, segments.length, clipName);
+
+        let clipBytes: Uint8Array;
+        try {
+          clipBytes = await this.cutSegment(
+            video,
+            inputVirtualName,
+            bgmVirtualName,
+            seg,
+            settings,
+            i
+          );
+        } catch (segmentErr: any) {
+          // If AV1 decoding failed, throw immediately with helpful guidance (never retry re-encoding loop)
+          if (
+            segmentErr?.message?.includes('AV1') ||
+            segmentErr?.message?.includes('pixel format') ||
+            /av1|Failed to get pixel format/i.test(this.getRecentLogs())
+          ) {
+            throw new Error(
+              `YouTube AV1 Codec Detected: This video is encoded in Google's AV1 format (av1). Browser WebAssembly cannot decode AV1 video frames for 9:16 vertical re-encoding. Please switch 'Aspect Ratio Format' to 'Original (Lossless / Fast)' to cut clips in ~0.2s without quality loss, or use an H.264 MP4 video.`
+            );
+          }
+
+          console.warn(
+            `Segment ${i + 1} cut failed, resetting WebAssembly engine and retrying with safe ultrafast re-encode:`,
+            segmentErr
+          );
+
+          // If WASM crashed (RuntimeError: memory access out of bounds or abort), cleanly reset and reload
+          await this.reset();
+          await this.load();
+          if (!this.ffmpeg) throw segmentErr;
+
+          // Re-write input file into fresh virtual filesystem
+          let reloadData: Uint8Array | null = await fetchFile(video.file);
+          await this.ffmpeg.writeFile(inputVirtualName, reloadData);
+          reloadData = null;
+
+          bgmVirtualName = await this.prepareBgm(settings);
+
+          // Retry strictly with ultrafast re-encode (never stream copy, safe memory profile)
+          const fallbackSettings: ProcessingSettings = { ...settings, mode: 'exact' };
+          try {
+            clipBytes = await this.cutSegment(
+              video,
+              inputVirtualName,
+              bgmVirtualName,
+              seg,
+              fallbackSettings,
+              i
+            );
+          } catch (retryErr) {
+            console.warn(`Template retry failed, falling back to clean pad:`, retryErr);
+            const safePadSettings: ProcessingSettings = {
+              ...settings,
+              mode: 'exact',
+              cropAspect: '9:16',
+              templateStyle: 'pad',
+            };
+            clipBytes = await this.cutSegment(
+              video,
+              inputVirtualName,
+              bgmVirtualName,
+              seg,
+              safePadSettings,
+              i
+            );
+          }
+        }
+
+        const clipBlob = new Blob([clipBytes as unknown as BlobPart], { type: 'video/mp4' });
+        const objectUrl = URL.createObjectURL(clipBlob);
+
+        let thumbnailUrl = '';
+        try {
+          thumbnailUrl = await generateThumbnailFromBlob(clipBlob);
+        } catch {
+          thumbnailUrl = video.thumbnailUrl;
+        }
+
+        generatedClips.push({
+          id: `clip_${video.id}_${seg.index}_${Date.now()}`,
+          videoId: video.id,
+          originalVideoName: video.name,
+          clipIndex: seg.index,
+          totalClips: segments.length,
+          name: clipName,
+          startTime: seg.startTime,
+          endTime: seg.endTime,
+          duration: seg.duration,
+          formattedRange: seg.formattedRange,
+          formattedDuration: `${Math.round(seg.duration)}s`,
+          blob: clipBlob,
+          objectUrl,
+          size: clipBlob.size,
+          thumbnailUrl: thumbnailUrl || video.thumbnailUrl,
+          selected: true,
+        });
+      }
+    } finally {
+      // Memory cleanup: Always remove input file from FFmpeg memory
+      try {
+        await this.ffmpeg.deleteFile(inputVirtualName);
+      } catch {
+        // ignore
+      }
+      if (bgmVirtualName) {
+        try {
+          await this.ffmpeg.deleteFile(bgmVirtualName);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    return generatedClips;
+  }
+}
+
+export const ffmpegService = new FFmpegService();
