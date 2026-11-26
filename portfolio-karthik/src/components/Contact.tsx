@@ -238,23 +238,18 @@ export const Contact: React.FC = () => {
                     <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-200" />
                   </a>
                 </div>
-                <div className="mt-2 text-xs font-medium text-slate-400">
-                  {personalInfo.socials.github.isPlaceholder || personalInfo.socials.linkedin.isPlaceholder
-                    ? '* Configurable via .env (VITE_LINKEDIN_URL, VITE_GITHUB_URL)'
-                    : '✓ Verified live professional profile links'}
-                </div>
               </div>
             </div>
           </ScrollReveal>
 
-          {/* Right Column: Contact Form with Validation & Honest Delivery Handling */}
+          {/* Right Column: Contact Form */}
           <ScrollReveal direction="up" delay={0.2} distance={24} className="lg:col-span-7">
             <div className="rounded-2xl glass-card p-6 sm:p-8 shadow-xl">
               <h3 className="text-lg font-bold text-white tracking-tight mb-2">
                 Send a Message
               </h3>
               <p className="text-xs text-slate-400 mb-6">
-                Fill out the details below. This client application formats and prepares your inquiry.
+                Have a project in mind, a question, or an opportunity to discuss? Drop a message below and I'll get back to you promptly.
               </p>
 
               {isSubmitted ? (
@@ -263,12 +258,11 @@ export const Contact: React.FC = () => {
                     <Sparkles className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
                     <div className="space-y-1">
                       <h4 className="text-sm font-bold text-white">
-                        Inquiry Drafted Successfully!
+                        Message Formatted &amp; Ready!
                       </h4>
                       <p className="text-xs text-slate-300 leading-relaxed">
-                        To maintain transparent integrity (no mock deliveries without a connected backend
-                        email service), please click below to send this directly via your email client, or
-                        copy the text.
+                        Click below to send this directly via your email client, or contact me directly at{' '}
+                        <span className="text-cyan-300 font-medium">{personalInfo.email}</span>.
                       </p>
                     </div>
                   </div>

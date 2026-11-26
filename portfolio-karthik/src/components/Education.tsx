@@ -20,8 +20,7 @@ export const Education: React.FC = () => {
             Education &amp; Qualifications
           </h2>
           <p className="mt-4 text-base text-slate-400 leading-relaxed">
-            Formal undergraduate engineering degree establishing foundations in computing systems,
-            data structures, algorithms, and software development methodologies.
+            Undergraduate degree in Information Technology covering software development, computer systems, and data structures.
           </p>
         </ScrollReveal>
 

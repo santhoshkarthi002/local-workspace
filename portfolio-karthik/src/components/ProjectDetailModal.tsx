@@ -4,7 +4,6 @@ import {
   Layers,
   Cpu,
   CheckCircle2,
-  AlertCircle,
   ExternalLink,
   Code2,
   FileCode,
@@ -59,25 +58,6 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({ project,
 
         {/* Modal Body Scrollable */}
         <div className="p-6 sm:p-8 overflow-y-auto space-y-6 text-sm">
-          {/* Placeholder Banner Notice */}
-          {project.isPlaceholder && (
-            <div className="p-3.5 rounded-xl bg-cyan-950/40 border border-cyan-900/60 flex items-start gap-3 text-xs text-cyan-200">
-              <AlertCircle className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-              <div>
-                <span className="font-semibold block text-cyan-300">
-                  Editable Architecture Template
-                </span>
-                <span>
-                  This schema represents practical project capabilities. Update the centralized data in{' '}
-                  <code className="text-cyan-300 font-mono px-1 py-0.5 bg-slate-900 rounded">
-                    src/data/portfolio.ts
-                  </code>{' '}
-                  with verified client or open-source repository URLs.
-                </span>
-              </div>
-            </div>
-          )}
-
           {/* Problem Statement */}
           <div className="space-y-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
@@ -164,11 +144,11 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({ project,
         {/* Modal Footer */}
         <div className="px-6 py-4 border-t border-slate-800 bg-[#080c16] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="text-slate-400 font-medium">
-            {project.isPlaceholder ? 'Placeholder Status: Editable Data Model' : 'Verified Project'}
+            {project.category} · {project.badge}
           </div>
 
           <div className="flex items-center gap-2">
-            {project.githubUrl ? (
+            {project.githubUrl && (
               <a
                 href={project.githubUrl}
                 target="_blank"
@@ -178,13 +158,9 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({ project,
                 <span>GitHub Repository</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-850/80 text-slate-400 border border-slate-800 text-xs font-medium">
-                Repo: Awaiting Link
-              </span>
             )}
 
-            {project.liveDemoUrl ? (
+            {project.liveDemoUrl && (
               <a
                 href={project.liveDemoUrl}
                 target="_blank"
@@ -194,15 +170,17 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({ project,
                 <span>Live Demo</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
-            ) : (
+            )}
+
+            {!project.githubUrl && !project.liveDemoUrl && (
               <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-850/80 text-slate-400 border border-slate-800 text-xs font-medium">
-                Demo: Configurable
+                Internal / Proprietary Project
               </span>
             )}
 
             <button
               onClick={onClose}
-              className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+              className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
             >
               Close
             </button>

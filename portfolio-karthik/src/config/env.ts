@@ -42,7 +42,7 @@ export const envConfig = {
   // Site, Resume & Media
   siteUrl: formatWebUrl(import.meta.env.VITE_SITE_URL || 'https://karthikeyan-portfolio.dev'),
   resumeUrl: import.meta.env.VITE_RESUME_URL || '/resume.pdf',
-  photoUrl: import.meta.env.VITE_PHOTO_URL || '/logo.jpg',
+  photoUrl: import.meta.env.VITE_PHOTO_URL || '/profile-transparent.png',
 
   // Projects Optional Links
   projects: {

@@ -25,8 +25,7 @@ export const Experience: React.FC = () => {
             Professional Experience
           </h2>
           <p className="mt-4 text-base text-slate-400 leading-relaxed">
-            Verified professional track record spanning frontend engineering, IoT data visualization dashboards,
-            and full-stack software development.
+            My work experience across software development, IoT data visualization dashboards, and full-stack web engineering.
           </p>
         </ScrollReveal>
 

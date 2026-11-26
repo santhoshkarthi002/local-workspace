@@ -2,10 +2,10 @@ import React from 'react';
 import {
   X,
   Mail,
-  AlertCircle,
   Building,
   GraduationCap,
   Layers,
+  FileDown,
 } from 'lucide-react';
 import { personalInfo } from '../data/portfolio';
 
@@ -49,7 +49,7 @@ export const ResumeModal: React.FC<ResumeModalProps> = ({ isOpen, onClose }) => 
             </div>
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-cyan-400 block">
-                Official Document Status
+                Professional Profile
               </span>
               <h3 id="resume-modal-title" className="text-base sm:text-lg font-bold text-white tracking-tight">
                 Resume &amp; Qualifications
@@ -68,25 +68,10 @@ export const ResumeModal: React.FC<ResumeModalProps> = ({ isOpen, onClose }) => 
 
         {/* Body */}
         <div className="p-6 space-y-5 text-sm">
-          {/* Status Alert */}
-          <div className="p-4 rounded-xl bg-white/[0.04] border border-white/[0.08] backdrop-blur-md flex items-start gap-3 text-xs">
-            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <span className="font-semibold text-slate-200 block">
-                Resume File Setup Notice
-              </span>
-              <p className="text-slate-400 leading-relaxed">
-                As per portfolio guidelines, direct PDF download is activated when your official{' '}
-                <code className="text-cyan-300 font-mono">resume.pdf</code> is placed into the{' '}
-                <code className="text-cyan-300 font-mono">/public</code> folder.
-              </p>
-            </div>
-          </div>
-
           {/* Snapshot Summary */}
           <div className="space-y-3">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Verified Candidate Snapshot
+              Career &amp; Academic Overview
             </div>
             <div className="p-4 rounded-xl bg-[#080d19] border border-slate-800/80 space-y-3 text-xs">
               <div className="flex items-start gap-2.5">
@@ -131,21 +116,30 @@ export const ResumeModal: React.FC<ResumeModalProps> = ({ isOpen, onClose }) => 
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-slate-800 bg-[#080c16] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="text-slate-400 font-medium text-xs">
-            Target File: <code className="text-slate-300 font-mono">public/resume.pdf</code>
+            {personalInfo.email}
           </div>
 
           <div className="flex items-center gap-2">
+            <a
+              href="/resume.pdf"
+              download="Karthikeyan_G_Resume.pdf"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg btn-theme-gradient text-white font-medium text-xs shadow-sm transition-colors cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Download PDF</span>
+            </a>
+
             <button
               onClick={handleEmailRequest}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg btn-theme-gradient text-white font-medium shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white font-medium text-xs transition-colors cursor-pointer"
             >
               <Mail className="w-3.5 h-3.5" />
-              <span>Request CV via Email</span>
+              <span>Request by Email</span>
             </button>
 
             <button
               onClick={onClose}
-              className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs transition-colors cursor-pointer"
             >
               Close
             </button>

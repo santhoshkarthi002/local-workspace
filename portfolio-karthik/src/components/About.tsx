@@ -39,12 +39,11 @@ export const About: React.FC = () => {
             <span>ABOUT ME</span>
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-4xl font-bold text-white tracking-tight leading-tight">
-            Engineering thoughtful digital experiences.
+            Building intuitive interfaces &amp; scalable web systems.
           </h2>
           <p className="mt-4 text-base sm:text-lg text-slate-400 leading-relaxed">
-            I am a Full Stack Developer with 4+ years of hands-on experience designing responsive web
-            applications, building resilient backend services, and structuring relational databases. My
-            approach centers on clean architecture, predictable component state, and end-to-end type safety.
+            I am a Full Stack Developer with 4+ years of hands-on experience developing responsive web
+            applications, building reliable backend services, and designing relational databases.
           </p>
         </ScrollReveal>
 
@@ -62,31 +61,30 @@ export const About: React.FC = () => {
             </h3>
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Throughout my work across consulting and IoT technology environments, I have helped deliver
-              production features by translating user requirements into maintainable TypeScript and React codebases.
-              From complex telemetry dashboards with high-frequency updates to multi-tier business portals,
-              I focus on creating interfaces that feel effortless to the user while remaining robust under the hood.
+              Throughout my experience in IT consulting and IoT solutions, I have focused on delivering
+              production-grade features with maintainable React and TypeScript codebases.
+              From real-time IoT monitoring dashboards with high-frequency telemetry to multi-tier business portals,
+              I prioritize clean component architecture, snappy responsiveness, and practical usability.
             </p>
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              On the server side, I design REST APIs using Node.js and Express.js, handling request validation,
-              token-based authentication, and structured database operations in PostgreSQL and MySQL. I prioritize
-              practical engineering over complexity, optimizing critical query paths and structuring modular
-              services that other engineers can readily extend.
+              On the backend, I design REST APIs using Node.js and Express, implementing clean validation,
+              secure authentication, and structured database operations in PostgreSQL and MySQL. I care about
+              writing straightforward, testable code that teams can easily collaborate on and extend.
             </p>
 
             <div className="pt-4 border-t border-white/[0.08] flex flex-wrap gap-y-3 gap-x-6 text-xs text-slate-300 font-medium">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/40 border border-emerald-800/40 text-emerald-300">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                Verified Employment Track Record
+                4+ Years Web Engineering
               </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-950/40 border border-cyan-800/40 text-cyan-300">
                 <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />
-                End-to-End Type Safety
+                Full-Stack TypeScript &amp; React
               </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-950/40 border border-sky-800/40 text-sky-300">
                 <CheckCircle2 className="w-3.5 h-3.5 text-sky-400" />
-                Zero Fake Metrics or Claims
+                REST APIs &amp; Databases
               </span>
             </div>
           </ScrollReveal>
@@ -98,40 +96,6 @@ export const About: React.FC = () => {
             distance={24}
             className="lg:col-span-4 p-5 sm:p-6 rounded-2xl glass-card space-y-5"
           >
-            {/* Visual Portrait / Identity Showcase */}
-            <div className="relative rounded-2xl overflow-hidden border border-white/[0.12] bg-gradient-to-b from-slate-900/90 to-slate-950 group/portrait shadow-xl shadow-cyan-950/40">
-              <div className="aspect-[4/3] w-full overflow-hidden relative">
-                <img
-                  src={personalInfo.photo || personalInfo.logo}
-                  alt={personalInfo.name}
-                  className="w-full h-full object-cover group-hover/portrait:scale-105 transition-transform duration-700 ease-out"
-                />
-                {/* Subtle vignette gradient */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#080d1a] via-[#080d1a]/25 to-transparent pointer-events-none" />
-
-                {/* Floating Availability Status Pill */}
-                <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-emerald-400 flex items-center gap-1.5 shadow-lg">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-                  <span>Available for Hire</span>
-                </div>
-
-                {/* Bottom Overlay Info */}
-                <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-none">
-                  <div>
-                    <div className="text-white font-bold text-base tracking-tight drop-shadow-md">
-                      {personalInfo.name}
-                    </div>
-                    <div className="text-xs text-cyan-300 font-medium drop-shadow-sm">
-                      {personalInfo.role}
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-lg bg-cyan-950/85 border border-cyan-500/40 text-cyan-200 text-[11px] font-semibold backdrop-blur-md shadow-sm">
-                    {personalInfo.experienceYears}
-                  </span>
-                </div>
-              </div>
-            </div>
-
             <div className="space-y-3.5 text-xs pt-1">
               <div>
                 <div className="text-slate-400 font-semibold uppercase tracking-wider text-[11px]">FULL NAME</div>
@@ -179,15 +143,12 @@ export const About: React.FC = () => {
           </ScrollReveal>
         </div>
 
-        {/* 8 Core Engineering Capabilities Grid */}
+        {/* Core Engineering Focus Areas Grid */}
         <div className="mt-8">
           <ScrollReveal direction="up" distance={16} className="mb-6 flex items-center justify-between">
             <h3 className="text-lg font-semibold text-white tracking-tight">
-              Core Engineering Focus Areas
+              What I Focus On
             </h3>
-            <span className="text-xs font-medium text-slate-400">
-              8 Competency Domains
-            </span>
           </ScrollReveal>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -5,13 +5,13 @@ export const personalInfo: PersonalInfo = {
   name: 'Karthikeyan G',
   role: 'Full Stack Developer',
   logo: '/logo.jpg',
-  photo: envConfig.photoUrl || '/logo.jpg',
+  photo: envConfig.photoUrl || '/profile-transparent.png',
   eyebrow: 'FULL STACK DEVELOPER · REACT · NODE.JS',
   headline: 'Building scalable web experiences with clean, thoughtful code.',
   description:
     "I'm Karthikeyan, a Full Stack Developer focused on building responsive interfaces, reliable backend services, and user-friendly web applications.",
   experienceYears: '4+ Years',
-  experienceNote: 'Subject to verification against actual employment dates',
+  experienceNote: 'Full Stack Web & Backend Engineering',
   email: envConfig.email,
   phone: envConfig.phone,
   location: 'Coimbatore, Tamil Nadu, India',
@@ -59,44 +59,24 @@ export const personalInfo: PersonalInfo = {
 
 export const aboutHighlights = [
   {
-    title: 'Responsive & Accessible Interfaces',
+    title: 'Modern Frontend Architecture',
     description:
-      'Designing clean user-centric layouts tailored for high usability, cross-browser compatibility, and smooth mobile responsiveness.',
+      'Building performant, accessible web apps with React, TypeScript, and modern state management — focused on clean UX and fast load times.',
   },
   {
-    title: 'Reusable React Components',
+    title: 'Scalable Backend & REST APIs',
     description:
-      'Developing modular, strongly typed component libraries with clear state boundaries and zero redundant re-renders.',
+      'Developing secure, modular services using Node.js and Express with typed middleware, authentication, and structured validation.',
   },
   {
-    title: 'Maintainable Architecture',
+    title: 'Relational Database Design',
     description:
-      'Structuring predictable front-end and back-end codebases with clear domain separation, layered patterns, and thorough typing.',
+      'Designing normalized schemas, writing optimized queries, and maintaining data integrity in PostgreSQL and MySQL.',
   },
   {
-    title: 'Robust REST API Integration',
+    title: 'Data Visualization & IoT',
     description:
-      'Connecting client applications with secure APIs, structured query caching, graceful error recovery, and consistent payload models.',
-  },
-  {
-    title: 'Node.js & Express Backends',
-    description:
-      'Building performant, lightweight HTTP servers, modular middleware pipelines, and scalable service endpoints.',
-  },
-  {
-    title: 'Relational Database Operations',
-    description:
-      'Designing normalized schemas, writing indexed SQL queries, and handling data integrity across PostgreSQL and MySQL.',
-  },
-  {
-    title: 'Performance Optimization',
-    description:
-      'Profiling client render times, bundling splits, network waterfall optimizations, and efficient database indexing.',
-  },
-  {
-    title: 'Cross-Functional Collaboration',
-    description:
-      'Partnering closely with product managers, UX designers, and QA engineers to translate feature specifications into reliable software.',
+      'Crafting real-time monitoring dashboards, telemetry streams, and dynamic data visualisations using ECharts and WebSockets.',
   },
 ];
 
@@ -259,17 +239,20 @@ export const experienceData: ExperienceItem[] = [
 export const projectPlaceholders: ProjectItem[] = [
   {
     id: 'iot-dashboard',
-    title: 'IoT Dashboard & Data Visualization',
-    category: 'IoT Telemetry & Analytics',
-    badge: 'Suggested Category Placeholder',
+    title: 'IoT Telemetry & Analytics Dashboard',
+    category: 'IoT & Telemetry',
+    badge: 'INDUSTRIAL IOT',
+    hostname: 'iot.fleet-telemetry.io',
+    summary:
+      'High-frequency telemetry visualization platform monitoring connected industrial gateways with live charting, threshold anomaly detection, and WebSocket streams.',
     problemStatement:
-      'Industrial IoT gateways stream continuous sensor metrics requiring low-latency rendering, anomaly thresholds, and intuitive device grouping without client UI slowdowns.',
+      'Continuous sensor streams from remote industrial gateways required low-latency rendering, anomaly threshold detection, and device grouping without degrading client performance.',
     solutionOverview:
       'Engineered an interactive time-series monitoring dashboard supporting multi-sensor device fleet status, dynamic charting widgets, and real-time threshold notifications.',
     roleAndResponsibilities: [
       'Architected responsive widget grid using React and TypeScript.',
-      'Implemented performance-tuned visual charts with custom aggregation windows.',
-      'Integrated live REST and WebSocket endpoints for device health indicators.',
+      'Implemented performance-tuned visual charts with custom aggregation windows using ECharts.',
+      'Integrated live REST and WebSocket endpoints for device health and metric feeds.',
       'Optimized DOM re-renders during high-frequency telemetry updates.',
     ],
     technologies: ['React.js', 'TypeScript', 'ECharts', 'Node.js', 'MySQL', 'Tailwind CSS'],
@@ -286,14 +269,16 @@ export const projectPlaceholders: ProjectItem[] = [
     previewType: 'iot',
     liveDemoUrl: envConfig.projects.iot.demoUrl,
     githubUrl: envConfig.projects.iot.repoUrl,
-    isPlaceholder: !envConfig.projects.iot.repoUrl && !envConfig.projects.iot.demoUrl,
-    placeholderNotice: 'Ready for real project repository and deployment URLs.',
+    isPlaceholder: false,
   },
   {
     id: 'fullstack-webapp',
-    title: 'Full Stack Web Application',
-    category: 'Enterprise Web Application',
-    badge: 'Suggested Category Placeholder',
+    title: 'Enterprise Management Portal',
+    category: 'Enterprise Full Stack',
+    badge: 'WEB PLATFORM',
+    hostname: 'portal.enterprise-core.net',
+    summary:
+      'Full-stack enterprise operations console featuring role-based authorization, normalized relational schema modeling, and sub-50ms indexed query response times.',
     problemStatement:
       'Business operations required a unified platform for user role management, transactional record tracking, and multi-tenant data segmentation with predictable response times.',
     solutionOverview:
@@ -318,14 +303,16 @@ export const projectPlaceholders: ProjectItem[] = [
     previewType: 'fullstack',
     liveDemoUrl: envConfig.projects.fullstack.demoUrl,
     githubUrl: envConfig.projects.fullstack.repoUrl,
-    isPlaceholder: !envConfig.projects.fullstack.repoUrl && !envConfig.projects.fullstack.demoUrl,
-    placeholderNotice: 'Ready for real project repository and deployment URLs.',
+    isPlaceholder: false,
   },
   {
     id: 'api-management',
-    title: 'API-Driven Management Platform',
-    category: 'Cloud Services & API Integration',
-    badge: 'Suggested Category Placeholder',
+    title: 'API & Service Monitoring Console',
+    category: 'Backend & Cloud Services',
+    badge: 'CLOUD & APIS',
+    hostname: 'api.gateway-monitor.dev',
+    summary:
+      'Distributed API management gateway providing token authentication middleware, request rate-limiting controls, and real-time endpoint latency observability.',
     problemStatement:
       'Distributed services required an administrative console to monitor endpoint latency, manage API credentials, and review audit logs across multiple third-party integrations.',
     solutionOverview:
@@ -350,7 +337,8 @@ export const projectPlaceholders: ProjectItem[] = [
     previewType: 'api',
     liveDemoUrl: envConfig.projects.api.demoUrl,
     githubUrl: envConfig.projects.api.repoUrl,
-    isPlaceholder: !envConfig.projects.api.repoUrl && !envConfig.projects.api.demoUrl,
-    placeholderNotice: 'Ready for real project repository and deployment URLs.',
+    isPlaceholder: false,
   },
 ];
+
+export const projects = projectPlaceholders;

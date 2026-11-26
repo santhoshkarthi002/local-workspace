@@ -89,6 +89,8 @@ export interface ProjectItem {
   title: string;
   category: string;
   badge: string;
+  hostname?: string;
+  summary?: string;
   problemStatement: string;
   solutionOverview: string;
   roleAndResponsibilities: string[];
@@ -97,7 +99,7 @@ export interface ProjectItem {
   previewType: 'iot' | 'fullstack' | 'api';
   githubUrl?: string;
   liveDemoUrl?: string;
-  isPlaceholder: boolean;
+  isPlaceholder?: boolean;
   placeholderNotice?: string;
 }
 

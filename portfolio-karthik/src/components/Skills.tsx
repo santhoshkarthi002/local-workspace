@@ -80,8 +80,7 @@ export const Skills: React.FC = () => {
             Tools and technologies I use to build scalable systems.
           </h2>
           <p className="mt-4 text-base text-slate-400 leading-relaxed">
-            Organized by functional domains. Each tool represents practical, applied project experience
-            across production web development, API contracts, and relational persistence.
+            Core technologies, libraries, and frameworks I use day-to-day to build responsive frontends and reliable backend services.
           </p>
         </ScrollReveal>
 
