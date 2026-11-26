@@ -20,6 +20,15 @@ export interface BgmSettings {
   loop: boolean;
 }
 
+export interface AudioTrackInfo {
+  index: number;         // 0, 1, 2... relative audio index (-map 0:a:X)
+  streamIndex?: number;  // 1, 2... full container stream index (#0:X)
+  language?: string;     // e.g. "jpn", "eng", "hin"
+  label: string;         // e.g. "Japanese (jpn)", "English Dub"
+  title?: string;        // stream title metadata
+  codec?: string;        // "aac", "ac3", "eac3", "opus"
+}
+
 export interface VideoFile {
   id: string;
   file: File;
@@ -33,6 +42,8 @@ export interface VideoFile {
   codec?: string;
   thumbnailUrl: string;
   objectUrl: string;
+  audioTracks?: AudioTrackInfo[];
+  selectedAudioTrackIndex?: number;
 }
 
 export interface ClipItem {
@@ -52,6 +63,7 @@ export interface ClipItem {
   size: number;
   thumbnailUrl: string;
   selected: boolean;
+  audioTrackLabel?: string;
 }
 
 export interface SocialPreset {
@@ -91,6 +103,7 @@ export interface ProcessingSettings {
   rangeEnd?: number;
   maxClipsLimit?: number;
   customStartPartIndex?: number;
+  selectedAudioTrackIndex?: number;
 }
 
 export interface ZipExportProgress {

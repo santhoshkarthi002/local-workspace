@@ -225,9 +225,17 @@ export const ClipsGallery: React.FC<ClipsGalleryProps> = ({
                   >
                     Source: {clip.originalVideoName}
                   </p>
-                  <p className="text-[11px] font-mono text-neutral-400 dark:text-neutral-500 mt-1">
-                    {formatBytes(clip.size)}
-                  </p>
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[11px] font-mono text-neutral-400 dark:text-neutral-500">
+                    <span>{formatBytes(clip.size)}</span>
+                    {clip.audioTrackLabel && (
+                      <>
+                        <span>•</span>
+                        <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-sans font-medium bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200/60 dark:border-indigo-800/60">
+                          {clip.audioTrackLabel}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {/* Action Buttons */}

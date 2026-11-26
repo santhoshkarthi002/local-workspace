@@ -8,6 +8,7 @@ import {
   Play,
   SlidersHorizontal,
   AlertCircle,
+  Globe,
 } from 'lucide-react';
 import { ProcessingSettings, VideoFile } from '../types';
 import { DURATION_PRESETS, SOCIAL_PRESETS } from '../constants/presets';
@@ -64,6 +65,7 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
   }, 0);
 
   const hasZeroDurationVideo = videos.some((v) => v.duration <= 0);
+  const hasAv1Video = videos.some((v) => v.codec?.toUpperCase().includes('AV1'));
 
   const handleSelectPreset = (seconds: number) => {
     setIsCustomMode(false);
@@ -86,7 +88,7 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
       onUpdateSettings({
         socialPresetId: preset.id,
         clipDuration: preset.recommendedDuration,
-        cropAspect: preset.id === 'custom' ? settings.cropAspect : '9:16',
+        cropAspect: hasAv1Video ? 'original' : preset.id === 'custom' ? settings.cropAspect : '9:16',
       });
       setIsCustomMode(false);
       setCustomValue(preset.recommendedDuration.toString());
@@ -384,50 +386,35 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
                 {/* Popular Multi-Hour Segments */}
                 <div className="flex items-center gap-1.5 text-[11px] text-neutral-500 flex-wrap">
                   <span className="text-[10px] uppercase font-semibold text-neutral-400">Jump To Range:</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRangeStartInput('01:00:00');
-                      setRangeEndInput('01:30:00');
-                      onUpdateSettings({ rangeMode: 'custom', rangeStart: 3600, rangeEnd: 5400 });
-                    }}
-                    className="px-2 py-0.5 rounded bg-white dark:bg-neutral-800 border hover:bg-neutral-100 dark:hover:bg-neutral-700"
-                  >
-                    1h to 1h 30m
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRangeStartInput('01:00:00');
-                      setRangeEndInput('02:00:00');
-                      onUpdateSettings({ rangeMode: 'custom', rangeStart: 3600, rangeEnd: 7200 });
-                    }}
-                    className="px-2 py-0.5 rounded bg-white dark:bg-neutral-800 border hover:bg-neutral-100 dark:hover:bg-neutral-700"
-                  >
-                    1h to 2h
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRangeStartInput('02:00:00');
-                      setRangeEndInput('02:30:00');
-                      onUpdateSettings({ rangeMode: 'custom', rangeStart: 7200, rangeEnd: 9000 });
-                    }}
-                    className="px-2 py-0.5 rounded bg-white dark:bg-neutral-800 border hover:bg-neutral-100 dark:hover:bg-neutral-700"
-                  >
-                    2h to 2h 30m
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRangeStartInput('02:00:00');
-                      setRangeEndInput('03:00:00');
-                      onUpdateSettings({ rangeMode: 'custom', rangeStart: 7200, rangeEnd: 10800 });
-                    }}
-                    className="px-2 py-0.5 rounded bg-white dark:bg-neutral-800 border hover:bg-neutral-100 dark:hover:bg-neutral-700"
-                  >
-                    2h to 3h
-                  </button>
+                  {[
+                    { label: '1h to 1h 30m', start: 3600, end: 5400, startStr: '01:00:00', endStr: '01:30:00' },
+                    { label: '1h to 2h', start: 3600, end: 7200, startStr: '01:00:00', endStr: '02:00:00' },
+                    { label: '2h to 2h 30m', start: 7200, end: 9000, startStr: '02:00:00', endStr: '02:30:00' },
+                    { label: '2h to 3h', start: 7200, end: 10800, startStr: '02:00:00', endStr: '03:00:00' },
+                  ].map((seg) => {
+                    const isSelected =
+                      settings.rangeMode === 'custom' &&
+                      settings.rangeStart === seg.start &&
+                      settings.rangeEnd === seg.end;
+                    return (
+                      <button
+                        key={seg.label}
+                        type="button"
+                        onClick={() => {
+                          setRangeStartInput(seg.startStr);
+                          setRangeEndInput(seg.endStr);
+                          onUpdateSettings({ rangeMode: 'custom', rangeStart: seg.start, rangeEnd: seg.end });
+                        }}
+                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
+                          isSelected
+                            ? 'bg-indigo-600 text-white shadow-xs font-semibold'
+                            : 'bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700'
+                        }`}
+                      >
+                        {seg.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Starting Part Number Customization */}
@@ -478,14 +465,50 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
         )}
       </div>
 
+      {/* Multi-Audio Language Selection (when multi-audio video is loaded) */}
+      {videos.some((v) => v.audioTracks && v.audioTracks.length > 1) && (
+        <div className="p-3 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5">
+            <Globe className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <div>
+              <span className="font-semibold text-neutral-900 dark:text-neutral-100 block">
+                Preferred Audio Language
+              </span>
+              <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                Choose the audio stream language to include in your clips
+              </span>
+            </div>
+          </div>
+          <select
+            value={settings.selectedAudioTrackIndex ?? 0}
+            onChange={(e) => onUpdateSettings({ selectedAudioTrackIndex: parseInt(e.target.value, 10) })}
+            disabled={isProcessing}
+            className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-white font-medium text-xs shadow-2xs focus:ring-1 focus:ring-indigo-500"
+          >
+            {(videos.find((v) => v.audioTracks && v.audioTracks.length > 1)?.audioTracks || []).map((t) => (
+              <option key={t.index} value={t.index}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* 4. Aspect Ratio Format & Cutting Engine Mode */}
       <div className="pt-2 border-t border-neutral-200/80 dark:border-neutral-800/80 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Aspect Ratio choice */}
           <div>
-            <label className="text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5 block">
-              Aspect Ratio Format
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-medium text-neutral-700 dark:text-neutral-300 block">
+                Aspect Ratio Format
+              </label>
+              {hasAv1Video && (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                  AV1 Stream Copy
+                </span>
+              )}
+            </div>
             <div className="flex rounded-lg p-0.5 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700/60">
               <button
                 type="button"
@@ -502,18 +525,21 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ cropAspect: '9:16' })}
-                disabled={isProcessing}
+                disabled={isProcessing || hasAv1Video}
+                title={hasAv1Video ? 'AV1 YouTube videos use Original (Stream Copy) for instant cutting' : undefined}
                 className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
                   settings.cropAspect === '9:16'
                     ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-xs'
                     : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
-                }`}
+                } disabled:opacity-40 disabled:cursor-not-allowed`}
               >
                 9:16 Vertical (Reels/Shorts)
               </button>
             </div>
             <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
-              {settings.cropAspect === 'original'
+              {hasAv1Video
+                ? '⚡ AV1 video detected: Stream Copy in Original mode cuts clips in ~0.2s without quality loss.'
+                : settings.cropAspect === 'original'
                 ? 'Maintains source dimensions without modifying or cropping video.'
                 : 'Pads video into standard 9:16 vertical resolution (1080×1920).'}
             </p>
@@ -540,12 +566,12 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ mode: 'exact' })}
-                disabled={isProcessing}
+                disabled={isProcessing || hasAv1Video}
                 className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
                   settings.mode === 'exact' || settings.cropAspect === '9:16'
                     ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-xs'
                     : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
-                }`}
+                } disabled:opacity-40 disabled:cursor-not-allowed`}
               >
                 Exact Re-encode
               </button>
@@ -557,33 +583,6 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
             </p>
           </div>
         </div>
-
-        {/* AV1 / 9:16 Vertical Compatibility Warning & 1-Click Fix */}
-        {settings.cropAspect === '9:16' && (
-          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
-            <div className="flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-amber-950 dark:text-amber-100">
-                  Important: 9:16 Templates require standard H.264 MP4 / MOV videos
-                </p>
-                <p className="text-[11px] text-amber-800 dark:text-amber-300/90 mt-0.5 leading-relaxed">
-                  If your video was downloaded from YouTube in <strong>AV1 format</strong>, browser WebAssembly cannot decode AV1 video frames for vertical re-encoding (causing <em>"Failed to get pixel format"</em>).
-                  Switch to <strong>Original (Lossless / Fast)</strong> for instantaneous cutting without quality loss.
-                </p>
-              </div>
-            </div>
-            <div className="pt-1 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onUpdateSettings({ cropAspect: 'original', mode: 'fast' })}
-                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs transition-colors shadow-xs flex items-center gap-1.5"
-              >
-                ⚡ Switch to Original (Lossless / Fast) for Instant Cutting
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* 9:16 Vertical Template Preview & Selection */}
         {settings.cropAspect === '9:16' && (

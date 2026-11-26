@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { UploadCloud, Video, Trash2, Film, Sparkles, AlertTriangle, Edit3, Check, X } from 'lucide-react';
+import { UploadCloud, Video, Trash2, Film, Sparkles, AlertTriangle, Edit3, Check, X, Globe } from 'lucide-react';
 import { VideoFile } from '../types';
 import { formatBytes, formatTime, parseTimeString } from '../utils/formatters';
 
@@ -9,6 +9,7 @@ interface VideoUploaderProps {
   onRemoveVideo: (id: string) => void;
   onClearVideos: () => void;
   onUpdateVideoDuration?: (id: string, duration: number) => void;
+  onSelectAudioTrack?: (id: string, trackIndex: number) => void;
   currentRangeStart?: number;
   onSetRangeStart?: (seconds: number) => void;
   disabled?: boolean;
@@ -20,6 +21,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
   onRemoveVideo,
   onClearVideos,
   onUpdateVideoDuration,
+  onSelectAudioTrack,
   currentRangeStart = 0,
   onSetRangeStart,
   disabled = false,
@@ -77,11 +79,13 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
   };
 
   const startEditDuration = (vid: VideoFile) => {
+    if (disabled) return;
     setEditingDurationId(vid.id);
     setCustomDurationInput(vid.duration > 0 ? formatTime(vid.duration) : '03:00:00');
   };
 
   const saveCustomDuration = (id: string) => {
+    if (disabled) return;
     const secs = parseTimeString(customDurationInput);
     if (secs > 0 && onUpdateVideoDuration) {
       onUpdateVideoDuration(id, secs);
@@ -293,6 +297,31 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
                           </>
                         )}
                       </div>
+
+                      {/* Multi-Language Audio Track Selection */}
+                      {vid.audioTracks && vid.audioTracks.length > 1 && (
+                        <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs bg-neutral-50 dark:bg-neutral-800/60 p-2 px-2.5 rounded-lg border border-neutral-200/60 dark:border-neutral-700/60">
+                          <span className="font-semibold text-neutral-700 dark:text-neutral-300 flex items-center gap-1.5 text-[11px]">
+                            <Globe className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                            Preferred Language:
+                          </span>
+                          <select
+                            value={vid.selectedAudioTrackIndex ?? 0}
+                            onChange={(e) => onSelectAudioTrack?.(vid.id, parseInt(e.target.value, 10))}
+                            disabled={disabled}
+                            className="text-xs px-2.5 py-1 rounded-md bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-white font-medium focus:ring-1 focus:ring-indigo-500 shadow-2xs"
+                          >
+                            {vid.audioTracks.map((track) => (
+                              <option key={track.index} value={track.index}>
+                                {track.label}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="text-[10px] text-neutral-400">
+                            ({vid.audioTracks.length} audio tracks available)
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Remove button */}
@@ -341,34 +370,30 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
                         </button>
 
                         {/* Quick Presets */}
-                        <div className="flex items-center gap-1 text-[10px] text-neutral-500">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCustomDurationInput('01:00:00');
-                            }}
-                            className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200"
-                          >
-                            1h
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCustomDurationInput('02:00:00');
-                            }}
-                            className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200"
-                          >
-                            2h
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCustomDurationInput('03:00:00');
-                            }}
-                            className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 font-semibold text-indigo-600 dark:text-indigo-400"
-                          >
-                            3h
-                          </button>
+                        <div className="flex items-center gap-1.5">
+                          {[
+                            { label: '1h', secs: 3600, val: '01:00:00' },
+                            { label: '2h', secs: 7200, val: '02:00:00' },
+                            { label: '3h', secs: 10800, val: '03:00:00' },
+                          ].map((preset) => {
+                            const isSelected =
+                              parseTimeString(customDurationInput) === preset.secs ||
+                              customDurationInput.trim() === preset.val;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => setCustomDurationInput(preset.val)}
+                                className={`px-2 py-1 rounded text-xs font-medium transition-all ${
+                                  isSelected
+                                    ? 'bg-indigo-600 text-white shadow-xs font-semibold ring-1 ring-indigo-500'
+                                    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 

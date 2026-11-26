@@ -136,6 +136,8 @@ export function App() {
           codec: meta.codec,
           thumbnailUrl: meta.thumbnailUrl,
           objectUrl,
+          audioTracks: meta.audioTracks,
+          selectedAudioTrackIndex: 0,
         });
       } catch (err: any) {
         console.warn(`Failed reading metadata for ${file.name}:`, err);
@@ -145,7 +147,13 @@ export function App() {
 
     if (newVideos.length > 0) {
       setVideos((prev) => [...prev, ...newVideos]);
-      notify(`Successfully added ${newVideos.length} video(s).`, 'success');
+      const hasAv1 = newVideos.some((v) => v.codec?.toUpperCase().includes('AV1'));
+      if (hasAv1 && settings.cropAspect !== 'original') {
+        handleUpdateSettings({ cropAspect: 'original', mode: 'fast' });
+        notify('AV1 video detected — auto-selected Original (Stream Copy) for instant cutting.', 'info');
+      } else {
+        notify(`Successfully added ${newVideos.length} video(s).`, 'success');
+      }
     }
   };
 
@@ -190,8 +198,24 @@ export function App() {
     notify(`Updated video length to ${formatTime(newDuration)}`, 'success');
   };
 
+  // Update preferred audio track / language for multi-audio video
+  const handleUpdateAudioTrack = (id: string, trackIndex: number) => {
+    setVideos((prev) =>
+      prev.map((v) => (v.id === id ? { ...v, selectedAudioTrackIndex: trackIndex } : v))
+    );
+    handleUpdateSettings({ selectedAudioTrackIndex: trackIndex });
+    const target = videos.find((v) => v.id === id);
+    const track = target?.audioTracks?.find((t) => t.index === trackIndex);
+    notify(`Preferred audio track set to: ${track?.label || `Track ${trackIndex + 1}`}`, 'info');
+  };
+
   // Update duration / preset settings
   const handleUpdateSettings = (updates: Partial<ProcessingSettings>) => {
+    const hasAv1 = videos.some((v) => v.codec?.toUpperCase().includes('AV1'));
+    if (hasAv1 && updates.cropAspect === '9:16') {
+      updates.cropAspect = 'original';
+      updates.mode = 'fast';
+    }
     setSettings((prev) => ({ ...prev, ...updates }));
   };
 
@@ -204,14 +228,36 @@ export function App() {
   };
 
   // Cancel processing
-  const handleCancelProcessing = () => {
+  const handleCancelProcessing = async () => {
     cancellationRef.current = true;
     setProcessingState((prev) => ({
       ...prev,
       cancelled: true,
-      statusMessage: 'Cancelling processing...',
+      statusMessage: 'Cancelling processing and releasing engine...',
     }));
-    notify('Processing cancelled by user.', 'info');
+    notify('Cancelling video processing...', 'info');
+
+    try {
+      // Force immediate termination of active FFmpeg WebAssembly worker
+      await ffmpegService.reset();
+    } catch {
+      // ignore
+    }
+
+    setProcessingState({
+      isProcessing: false,
+      currentVideoIndex: 0,
+      totalVideos: 0,
+      currentVideoName: '',
+      currentClipIndex: 0,
+      totalClipsForCurrentVideo: 0,
+      overallProgress: 0,
+      clipProgress: 0,
+      statusMessage: 'Processing cancelled by user.',
+      error: null,
+      cancelled: true,
+    });
+    notify('Processing cancelled.', 'info');
   };
 
   // Main video splitting execution
@@ -304,6 +350,14 @@ export function App() {
         }));
       }
     } catch (err: any) {
+      if (cancellationRef.current) {
+        setProcessingState((prev) => ({
+          ...prev,
+          isProcessing: false,
+          statusMessage: 'Processing was cancelled.',
+        }));
+        return;
+      }
       console.error('Video splitting error:', err);
       // Cleanly reset FFmpeg engine instance to prevent aborted WASM errors on next attempt
       await ffmpegService.reset();
@@ -443,50 +497,60 @@ export function App() {
           </p>
         </div>
 
-        {/* Video Upload Section */}
-        <VideoUploader
-          videos={videos}
-          onAddVideos={handleAddVideos}
-          onRemoveVideo={handleRemoveVideo}
-          onClearVideos={handleClearVideos}
-          onUpdateVideoDuration={handleUpdateVideoDuration}
-          currentRangeStart={settings.rangeStart}
-          onSetRangeStart={(seconds) => {
-            handleUpdateSettings({
-              rangeMode: seconds > 0 ? 'custom' : 'all',
-              rangeStart: seconds,
-            });
-            notify(
-              seconds > 0
-                ? `Clips configured to start after ${formatTime(seconds)}!`
-                : 'Clips configured to start from the beginning (00:00).',
-              'info'
-            );
-          }}
-          disabled={processingState.isProcessing}
-        />
-
-        {/* Clip Duration, Presets & 9:16 Template Preview */}
-        <DurationControls
-          videos={videos}
-          settings={settings}
-          onUpdateSettings={handleUpdateSettings}
-          onGenerateClips={handleGenerateClips}
-          isProcessing={processingState.isProcessing}
-        />
-
-        {/* Optional Background Music (BGM) */}
-        <BgmControls
-          settings={settings.bgm}
-          onChange={handleUpdateBgm}
-          disabled={processingState.isProcessing}
-        />
-
         {/* Active Processing Indicator */}
         <ProcessingBar
           state={processingState}
           onCancel={handleCancelProcessing}
         />
+
+        {/* Configuration Sections - Held / Locked while processing is active */}
+        <div
+          className={`space-y-6 transition-all duration-300 ${
+            processingState.isProcessing
+              ? 'pointer-events-none opacity-40 select-none cursor-not-allowed filter grayscale-[20%]'
+              : ''
+          }`}
+        >
+          {/* Video Upload Section */}
+          <VideoUploader
+            videos={videos}
+            onAddVideos={handleAddVideos}
+            onRemoveVideo={handleRemoveVideo}
+            onClearVideos={handleClearVideos}
+            onUpdateVideoDuration={handleUpdateVideoDuration}
+            onSelectAudioTrack={handleUpdateAudioTrack}
+            currentRangeStart={settings.rangeStart}
+            onSetRangeStart={(seconds) => {
+              handleUpdateSettings({
+                rangeMode: seconds > 0 ? 'custom' : 'all',
+                rangeStart: seconds,
+              });
+              notify(
+                seconds > 0
+                  ? `Clips configured to start after ${formatTime(seconds)}!`
+                  : 'Clips configured to start from the beginning (00:00).',
+                'info'
+              );
+            }}
+            disabled={processingState.isProcessing}
+          />
+
+          {/* Clip Duration, Presets & 9:16 Template Preview */}
+          <DurationControls
+            videos={videos}
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            onGenerateClips={handleGenerateClips}
+            isProcessing={processingState.isProcessing}
+          />
+
+          {/* Optional Background Music (BGM) */}
+          <BgmControls
+            settings={settings.bgm}
+            onChange={handleUpdateBgm}
+            disabled={processingState.isProcessing}
+          />
+        </div>
 
         {/* Generated Clips Gallery */}
         <ClipsGallery

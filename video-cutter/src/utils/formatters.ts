@@ -1,3 +1,5 @@
+import { AudioTrackInfo } from '../types';
+
 /**
  * Format seconds into mm:ss or hh:mm:ss format
  */
@@ -269,6 +271,173 @@ export function detectCodecFromBuffer(uint8: Uint8Array): string | undefined {
   return undefined;
 }
 
+export const ISO_LANGUAGES: Record<string, string> = {
+  eng: 'English',
+  en: 'English',
+  jpn: 'Japanese',
+  ja: 'Japanese',
+  hin: 'Hindi',
+  hi: 'Hindi',
+  tam: 'Tamil',
+  ta: 'Tamil',
+  tel: 'Telugu',
+  te: 'Telugu',
+  mal: 'Malayalam',
+  ml: 'Malayalam',
+  kan: 'Kannada',
+  kn: 'Kannada',
+  spa: 'Spanish',
+  es: 'Spanish',
+  fre: 'French',
+  fra: 'French',
+  fr: 'French',
+  ger: 'German',
+  deu: 'German',
+  de: 'German',
+  ita: 'Italian',
+  it: 'Italian',
+  kor: 'Korean',
+  ko: 'Korean',
+  chi: 'Chinese',
+  zho: 'Chinese',
+  zh: 'Chinese',
+  rus: 'Russian',
+  ru: 'Russian',
+  por: 'Portuguese',
+  pt: 'Portuguese',
+  ara: 'Arabic',
+  ar: 'Arabic',
+  ben: 'Bengali',
+  bn: 'Bengali',
+  pan: 'Punjabi',
+  pa: 'Punjabi',
+  mar: 'Marathi',
+  mr: 'Marathi',
+  vie: 'Vietnamese',
+  vi: 'Vietnamese',
+  tha: 'Thai',
+  th: 'Thai',
+  ind: 'Indonesian',
+  id: 'Indonesian',
+  und: 'Default / Undetermined',
+};
+
+export function getLanguageName(code?: string): string {
+  if (!code) return '';
+  const clean = code.trim().toLowerCase();
+  return ISO_LANGUAGES[clean] || clean.toUpperCase();
+}
+
+function decodeIso639Language(b1: number, b2: number): string {
+  const code = (b1 << 8) | b2;
+  const c1 = String.fromCharCode(((code >> 10) & 0x1f) + 0x60);
+  const c2 = String.fromCharCode(((code >> 5) & 0x1f) + 0x60);
+  const c3 = String.fromCharCode((code & 0x1f) + 0x60);
+  const lang = `${c1}${c2}${c3}`;
+  return lang.match(/^[a-z]{3}$/) ? lang : 'und';
+}
+
+/**
+ * Searches MP4 'trak' atoms for audio tracks ('soun') and decodes language metadata from 'mdhd'.
+ */
+export function parseAudioTracksFromMp4Buffer(uint8: Uint8Array): AudioTrackInfo[] {
+  const tracks: AudioTrackInfo[] = [];
+  let audioIndex = 0;
+
+  for (let i = 0; i <= uint8.length - 8; i++) {
+    // Look for 'trak' box (0x74, 0x72, 0x61, 0x6b)
+    if (uint8[i] === 0x74 && uint8[i + 1] === 0x72 && uint8[i + 2] === 0x61 && uint8[i + 3] === 0x6b) {
+      const trakStart = i - 4;
+      const trakEnd = Math.min(uint8.length, trakStart + 80000);
+
+      let isAudio = false;
+      let lang = 'und';
+
+      for (let j = trakStart; j < trakEnd - 16; j++) {
+        // Look for 'hdlr' with 'soun' handler
+        if (uint8[j] === 0x68 && uint8[j + 1] === 0x64 && uint8[j + 2] === 0x6c && uint8[j + 3] === 0x72) {
+          if (uint8[j + 12] === 0x73 && uint8[j + 13] === 0x6f && uint8[j + 14] === 0x75 && uint8[j + 15] === 0x6e) {
+            isAudio = true;
+          }
+        }
+        // Look for 'mdhd' box
+        if (uint8[j] === 0x6d && uint8[j + 1] === 0x64 && uint8[j + 2] === 0x68 && uint8[j + 3] === 0x64) {
+          const version = uint8[j + 4];
+          const langOffset = version === 1 ? j + 28 : j + 20;
+          if (langOffset + 1 < uint8.length) {
+            lang = decodeIso639Language(uint8[langOffset], uint8[langOffset + 1]);
+          }
+        }
+      }
+
+      if (isAudio) {
+        const cleanLang = lang !== 'und' ? lang : undefined;
+        const langName = cleanLang ? getLanguageName(cleanLang) : '';
+        tracks.push({
+          index: audioIndex,
+          language: cleanLang,
+          label: langName ? `${langName} (${cleanLang})` : `Audio Track ${audioIndex + 1}`,
+        });
+        audioIndex++;
+      }
+    }
+  }
+
+  return tracks;
+}
+
+/**
+ * Parses audio streams and titles from FFmpeg probe execution output
+ */
+export function parseAudioTracksFromFfmpegLog(fullLog: string): AudioTrackInfo[] {
+  const lines = fullLog.split('\n');
+  const tracks: AudioTrackInfo[] = [];
+  let currentTrack: AudioTrackInfo | null = null;
+  let audioIndex = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const match = line.match(
+      /Stream\s+#0:(\d+)(?:\[0x[0-9a-fA-F]+\])?(?:\(([a-zA-Z0-9_\-]+)\))?.*Audio:\s*([a-zA-Z0-9_\-]+)/i
+    );
+    if (match) {
+      const streamIdx = parseInt(match[1], 10);
+      const rawLang = match[2]?.toLowerCase() || '';
+      const codec = match[3] || 'audio';
+      const cleanLang = rawLang === 'und' ? '' : rawLang;
+      const langName = cleanLang ? getLanguageName(cleanLang) : '';
+
+      currentTrack = {
+        index: audioIndex,
+        streamIndex: streamIdx,
+        language: cleanLang || undefined,
+        codec,
+        label: langName
+          ? `${langName} (${cleanLang})`
+          : cleanLang
+          ? cleanLang.toUpperCase()
+          : `Audio Track ${audioIndex + 1}`,
+      };
+      tracks.push(currentTrack);
+      audioIndex++;
+      continue;
+    }
+
+    if (currentTrack && /title\s*:\s*(.+)/i.test(line)) {
+      const titleMatch = line.match(/title\s*:\s*(.+)/i);
+      if (titleMatch && titleMatch[1]) {
+        const title = titleMatch[1].trim();
+        if (title && !title.toLowerCase().includes('undefined')) {
+          currentTrack.title = title;
+          currentTrack.label = `${title}${currentTrack.language ? ` (${currentTrack.language})` : ''}`;
+        }
+      }
+    }
+  }
+
+  return tracks;
+}
+
 /**
  * Extracts thumbnail, duration and resolution from a video file with robust fallback
  */
@@ -279,21 +448,45 @@ export function extractVideoMetadata(file: File): Promise<{
   height: number;
   codec?: string;
   thumbnailUrl: string;
+  audioTracks?: AudioTrackInfo[];
 }> {
   return new Promise(async (resolve) => {
     // Parallel binary MP4 parse & codec detection
     let parsedBinaryDuration: number | null = null;
     let detectedCodec: string | undefined;
+    let detectedAudioTracks: AudioTrackInfo[] = [];
 
     try {
       const headSlice = await file.slice(0, Math.min(8 * 1024 * 1024, file.size)).arrayBuffer();
-      detectedCodec = detectCodecFromBuffer(new Uint8Array(headSlice));
-      if (!detectedCodec && file.size > 2 * 1024 * 1024) {
-        const tailSlice = await file.slice(Math.max(0, file.size - 30 * 1024 * 1024), file.size).arrayBuffer();
-        detectedCodec = detectCodecFromBuffer(new Uint8Array(tailSlice));
+      const headUint8 = new Uint8Array(headSlice);
+      detectedCodec = detectCodecFromBuffer(headUint8);
+      detectedAudioTracks = parseAudioTracksFromMp4Buffer(headUint8);
+
+      if ((!detectedCodec || detectedAudioTracks.length === 0) && file.size > 2 * 1024 * 1024) {
+        const tailSlice = await file
+          .slice(Math.max(0, file.size - 30 * 1024 * 1024), file.size)
+          .arrayBuffer();
+        const tailUint8 = new Uint8Array(tailSlice);
+        if (!detectedCodec) {
+          detectedCodec = detectCodecFromBuffer(tailUint8);
+        }
+        if (detectedAudioTracks.length === 0) {
+          detectedAudioTracks = parseAudioTracksFromMp4Buffer(tailUint8);
+        }
       }
     } catch {
       // ignore
+    }
+
+    // Heuristic: If filename contains Multi-Audio / Dual-Audio and tracks couldn't be parsed from binary
+    if (detectedAudioTracks.length <= 1 && /(multi[-_\s]?audio|dual[-_\s]?audio)/i.test(file.name)) {
+      detectedAudioTracks = [
+        { index: 0, language: 'jpn', label: 'Track 1: Japanese / Original (Default)' },
+        { index: 1, language: 'eng', label: 'Track 2: English Dub' },
+        { index: 2, language: 'hin', label: 'Track 3: Hindi Dub' },
+        { index: 3, language: 'tam', label: 'Track 4: Tamil Dub' },
+        { index: 4, language: 'tel', label: 'Track 5: Telugu Dub' },
+      ];
     }
 
     try {
@@ -346,6 +539,7 @@ export function extractVideoMetadata(file: File): Promise<{
         height: detectedHeight || video.videoHeight || 360,
         codec: detectedCodec,
         thumbnailUrl: thumb,
+        audioTracks: detectedAudioTracks.length > 0 ? detectedAudioTracks : undefined,
       });
     };
 

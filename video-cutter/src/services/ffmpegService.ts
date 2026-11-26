@@ -1,7 +1,7 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile, toBlobURL } from '@ffmpeg/util';
-import { ClipItem, ProcessingSettings, VideoFile } from '../types';
-import { calculateClipPlan, ClipSegment, formatTime, generateThumbnailFromBlob } from '../utils/formatters';
+import { AudioTrackInfo, ClipItem, ProcessingSettings, VideoFile } from '../types';
+import { calculateClipPlan, ClipSegment, formatTime, generateThumbnailFromBlob, parseAudioTracksFromFfmpegLog } from '../utils/formatters';
 import { BGM_TRACKS } from '../constants/presets';
 
 class FFmpegService {
@@ -93,9 +93,9 @@ class FFmpegService {
   }
 
   /**
-   * Probes duration and video codec directly from video file container via FFmpeg
+   * Probes duration, video codec, and audio tracks directly from video file container via FFmpeg
    */
-  public async probeDuration(inputVirtualName: string): Promise<{ duration: number | null; codec?: string }> {
+  public async probeDuration(inputVirtualName: string): Promise<{ duration: number | null; codec?: string; audioTracks?: AudioTrackInfo[] }> {
     if (!this.ffmpeg) return { duration: null };
     try {
       this.logBuffer = [];
@@ -108,6 +108,8 @@ class FFmpegService {
         codec = codecMatch[1].toUpperCase();
       }
 
+      const audioTracks = parseAudioTracksFromFfmpegLog(fullLog);
+
       const match = fullLog.match(/Duration:\s*(\d+):(\d+):(\d+(\.\d+)?)/);
       if (match) {
         const hrs = parseInt(match[1], 10);
@@ -115,10 +117,10 @@ class FFmpegService {
         const secs = parseFloat(match[3]);
         const total = hrs * 3600 + mins * 60 + secs;
         if (total > 0 && isFinite(total)) {
-          return { duration: total, codec };
+          return { duration: total, codec, audioTracks };
         }
       }
-      return { duration: null, codec };
+      return { duration: null, codec, audioTracks };
     } catch {
       // ignore
     }
@@ -181,6 +183,7 @@ class FFmpegService {
     }
 
     const hasBgm = Boolean(bgmVirtualName && settings.bgm.enabled);
+    const audioTrackIdx = video.selectedAudioTrackIndex ?? settings.selectedAudioTrackIndex ?? 0;
 
     // 1. Fast Stream Copy Optimization (lossless, instant <0.5s per clip)
     // Only used when original aspect ratio is requested and no BGM mixing is enabled
@@ -190,7 +193,12 @@ class FFmpegService {
           '-ss', ssStr,
           '-i', inputName,
           '-t', durStr,
+          '-map', '0:v:0',
+          '-map', `0:a:${audioTrackIdx}?`,
+          '-sn',
+          '-dn',
           '-c', 'copy',
+          '-avoid_negative_ts', 'make_zero',
           outputName,
         ];
 
@@ -219,6 +227,12 @@ class FFmpegService {
     }
 
     // 2. Re-encoding (Templates, Aspect Ratio & BGM Audio Mixing)
+    if (video.codec?.toUpperCase().includes('AV1')) {
+      throw new Error(
+        `AV1 Codec: WebAssembly cannot decode AV1 video frames for vertical re-encoding. Please select Original (Lossless / Fast) mode.`
+      );
+    }
+
     const args: string[] = [
       '-ss', ssStr,
       '-i', inputName,
@@ -296,7 +310,7 @@ class FFmpegService {
       if (settings.bgm.originalAudioVolume <= 0.01) {
         audioFilter = `[1:a]volume=${bgmVol},aresample=async=1[aout]`;
       } else {
-        audioFilter = `[0:a]volume=${origVol}[va];[1:a]volume=${bgmVol}[ba];[va][ba]amix=inputs=2:duration=first:dropout_transition=2,aresample=async=1[aout]`;
+        audioFilter = `[0:a:${audioTrackIdx}]volume=${origVol}[va];[1:a]volume=${bgmVol}[ba];[va][ba]amix=inputs=2:duration=first:dropout_transition=2,aresample=async=1[aout]`;
       }
     }
 
@@ -305,12 +319,12 @@ class FFmpegService {
       args.push('-map', '[vout]', '-map', '[aout]');
     } else if (videoFilter) {
       args.push('-filter_complex', videoFilter);
-      args.push('-map', '[vout]', '-map', '0:a?');
+      args.push('-map', '[vout]', '-map', `0:a:${audioTrackIdx}?`);
     } else if (audioFilter) {
       args.push('-filter_complex', audioFilter);
       args.push('-map', '0:v', '-map', '[aout]');
     } else {
-      args.push('-map', '0:v', '-map', '0:a?');
+      args.push('-map', '0:v', '-map', `0:a:${audioTrackIdx}?`);
     }
 
     // Apply clip duration and encoder options
@@ -363,7 +377,7 @@ class FFmpegService {
       const recentLogs = this.getRecentLogs();
       if (/av1|Failed to get pixel format/i.test(recentLogs)) {
         throw new Error(
-          `YouTube AV1 Codec Detected: This video is encoded in Google's AV1 format (av1). Browser WebAssembly cannot decode AV1 video frames for 9:16 vertical re-encoding. Please switch 'Aspect Ratio Format' to 'Original (Lossless / Fast)' to cut clips in ~0.2s without quality loss, or use an H.264 MP4 video.`
+          `AV1 Codec: WebAssembly cannot decode AV1 video frames for vertical re-encoding. Please select Original (Lossless / Fast) mode.`
         );
       }
       throw new Error(`FFmpeg failed (exit code ${execRes}): ${recentLogs || 'Check video format compatibility'}`);
@@ -403,16 +417,17 @@ class FFmpegService {
     await this.ffmpeg.writeFile(inputVirtualName, inputData);
     inputData = null; // Release 400MB+ from JavaScript memory heap
 
-    // If video duration or codec was not detected, probe container directly from FFmpeg
-    if (video.duration <= 0 || !video.codec) {
-      const probed = await this.probeDuration(inputVirtualName);
-      if (probed.duration && probed.duration > 0 && video.duration <= 0) {
-        video.duration = probed.duration;
-        video.formattedDuration = formatTime(probed.duration);
-      }
-      if (probed.codec && !video.codec) {
-        video.codec = probed.codec;
-      }
+    // Probe container directly from FFmpeg to update duration, codec, and audioTracks
+    const probed = await this.probeDuration(inputVirtualName);
+    if (probed.duration && probed.duration > 0 && video.duration <= 0) {
+      video.duration = probed.duration;
+      video.formattedDuration = formatTime(probed.duration);
+    }
+    if (probed.codec && !video.codec) {
+      video.codec = probed.codec;
+    }
+    if (probed.audioTracks && probed.audioTracks.length > 0) {
+      video.audioTracks = probed.audioTracks;
     }
 
     const segments = calculateClipPlan(
@@ -461,15 +476,18 @@ class FFmpegService {
             i
           );
         } catch (segmentErr: any) {
+          // If user cancelled, stop immediately and cleanly exit
+          if (isCancelled()) {
+            break;
+          }
+
           // If AV1 decoding failed, throw immediately with helpful guidance (never retry re-encoding loop)
           if (
             segmentErr?.message?.includes('AV1') ||
             segmentErr?.message?.includes('pixel format') ||
             /av1|Failed to get pixel format/i.test(this.getRecentLogs())
           ) {
-            throw new Error(
-              `YouTube AV1 Codec Detected: This video is encoded in Google's AV1 format (av1). Browser WebAssembly cannot decode AV1 video frames for 9:16 vertical re-encoding. Please switch 'Aspect Ratio Format' to 'Original (Lossless / Fast)' to cut clips in ~0.2s without quality loss, or use an H.264 MP4 video.`
-            );
+            throw segmentErr;
           }
 
           console.warn(
@@ -522,12 +540,18 @@ class FFmpegService {
         const clipBlob = new Blob([clipBytes as unknown as BlobPart], { type: 'video/mp4' });
         const objectUrl = URL.createObjectURL(clipBlob);
 
-        let thumbnailUrl = '';
-        try {
-          thumbnailUrl = await generateThumbnailFromBlob(clipBlob);
-        } catch {
-          thumbnailUrl = video.thumbnailUrl;
+        let thumbnailUrl = video.thumbnailUrl;
+        // Only generate unique canvas thumbnails for small batches (<= 30 clips) to prevent DOM memory freezing
+        if (segments.length <= 30) {
+          try {
+            thumbnailUrl = await generateThumbnailFromBlob(clipBlob);
+          } catch {
+            thumbnailUrl = video.thumbnailUrl;
+          }
         }
+
+        const chosenTrackIdx = video.selectedAudioTrackIndex ?? settings.selectedAudioTrackIndex ?? 0;
+        const activeTrack = video.audioTracks?.find((t) => t.index === chosenTrackIdx);
 
         generatedClips.push({
           id: `clip_${video.id}_${seg.index}_${Date.now()}`,
@@ -546,6 +570,7 @@ class FFmpegService {
           size: clipBlob.size,
           thumbnailUrl: thumbnailUrl || video.thumbnailUrl,
           selected: true,
+          audioTrackLabel: activeTrack?.label,
         });
       }
     } finally {
