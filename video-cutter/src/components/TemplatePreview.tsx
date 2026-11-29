@@ -1,6 +1,6 @@
 import React from 'react';
 import { Smartphone, Heart, MessageCircle, Share2, Music, Check, Type, Sparkles } from 'lucide-react';
-import { TemplateStyle, VideoFile } from '../types';
+import { TemplateStyle, VideoFile, BgImageSettings } from '../types';
 import { TEMPLATE_DEFINITIONS } from '../constants/presets';
 
 interface TemplatePreviewProps {
@@ -9,6 +9,7 @@ interface TemplatePreviewProps {
   headerText: string;
   onHeaderTextChange: (text: string) => void;
   primaryVideo?: VideoFile;
+  bgImageSettings?: BgImageSettings;
   disabled?: boolean;
 }
 
@@ -18,6 +19,7 @@ export const TemplatePreview: React.FC<TemplatePreviewProps> = ({
   headerText,
   onHeaderTextChange,
   primaryVideo,
+  bgImageSettings,
   disabled = false,
 }) => {
   // Use uploaded video thumbnail, or a high-quality cinematic default sample image
@@ -108,12 +110,26 @@ export const TemplatePreview: React.FC<TemplatePreviewProps> = ({
             </div>
           )}
 
+          {/* If Custom BG Image template selected, show note */}
+          {selectedTemplate === 'image' && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-1.5 animate-fadeIn">
+              <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                Custom Background Image Active
+              </div>
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                You can upload your own custom background image, choose frame thickness, and customize border colors in the <strong>Background Image & Video Framing</strong> section below!
+              </p>
+            </div>
+          )}
+
           <div className="text-[11px] text-neutral-500 dark:text-neutral-400 bg-indigo-50/50 dark:bg-indigo-950/30 p-2.5 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
             <span className="font-semibold text-indigo-700 dark:text-indigo-300">Creator Tip:</span>{' '}
             {selectedTemplate === 'blur' && 'Blurred background gives 16:9 widescreen videos a natural high-production look without black bars.'}
             {selectedTemplate === 'pad' && 'Letterbox preserves all original framing and text overlays intact.'}
             {selectedTemplate === 'crop' && 'Full screen center crop fills modern edge-to-edge smartphone displays completely.'}
             {selectedTemplate === 'header' && 'Top header banners dramatically increase initial 3-second watch-through rates.'}
+            {selectedTemplate === 'image' && 'Custom background image frames your video with professional borders, ideal for branding and social media.'}
           </div>
         </div>
 
@@ -196,6 +212,34 @@ export const TemplatePreview: React.FC<TemplatePreviewProps> = ({
                   {/* Bottom Subtitle Placeholder */}
                   <div className="text-center text-[9px] font-mono text-white/70 px-2">
                     [Smart Social Clip]
+                  </div>
+                </div>
+              )}
+
+              {/* TEMPLATE: CUSTOM BG IMAGE */}
+              {selectedTemplate === 'image' && (
+                <div
+                  className="absolute inset-0 w-full h-full flex items-center justify-center bg-cover bg-center"
+                  style={{
+                    backgroundImage: `url(${
+                      bgImageSettings?.customUrl ||
+                      'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%25" stop-color="%23022c22"/><stop offset="50%25" stop-color="%23064e3b"/><stop offset="100%25" stop-color="%230f172a"/></linearGradient></defs><rect width="1080" height="1920" fill="url(%23g)"/></svg>'
+                    })`,
+                  }}
+                >
+                  <div
+                    className="relative z-10 w-[85%] aspect-video shadow-2xl overflow-hidden"
+                    style={{
+                      borderWidth: bgImageSettings?.showFrame !== false ? `${bgImageSettings?.borderWidth ?? 6}px` : '0px',
+                      borderColor: bgImageSettings?.borderColor || '#22c55e',
+                      borderStyle: 'solid',
+                    }}
+                  >
+                    <img
+                      src={previewImage}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
                   </div>
                 </div>
               )}

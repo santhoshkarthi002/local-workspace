@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-export type TemplateStyle = 'blur' | 'pad' | 'crop' | 'header';
+export type TemplateStyle = 'blur' | 'pad' | 'crop' | 'header' | 'image';
 
 export interface BgmTrack {
   id: string;
@@ -18,6 +18,26 @@ export interface BgmSettings {
   bgmVolume: number;           // 0.0 to 1.0 (e.g. 0.25)
   originalAudioVolume: number; // 0.0 to 1.0 (e.g. 1.0, 0 = mute)
   loop: boolean;
+}
+
+export interface BgImagePreset {
+  id: string;
+  name: string;
+  tag: string;
+  url: string;
+}
+
+export interface BgImageSettings {
+  enabled: boolean;
+  selectedPresetId: string; // 'custom' | preset id
+  customFile?: File;
+  customUrl?: string;
+  scale: number; // 0.5 to 0.95 (e.g. 0.8 for 80% video frame size)
+  aspectRatio: 'original' | '9:16' | '16:9' | '1:1';
+  borderWidth: number; // in pixels, e.g. 0, 4, 8 (default 8)
+  borderColor: string; // hex, e.g. '#22c55e' (green from diagram)
+  borderRadius: number; // 0 to 24px
+  showFrame: boolean;
 }
 
 export interface AudioTrackInfo {
@@ -97,7 +117,9 @@ export interface ProcessingSettings {
   templateStyle: TemplateStyle;
   headerText: string;
   mode: 'fast' | 'exact'; // 'fast' = -c copy (blazing fast), 'exact' = re-encode (frame accurate)
+  quality?: '720p' | '1080p' | '540p'; // '720p' (fast social standard), '1080p' (FHD), '540p' (ultra fast)
   bgm: BgmSettings;
+  bgImage: BgImageSettings;
   rangeMode: 'all' | 'custom';
   rangeStart: number;
   rangeEnd?: number;

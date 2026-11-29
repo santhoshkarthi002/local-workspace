@@ -49,21 +49,49 @@ export const ProcessingBar: React.FC<ProcessingBarProps> = ({ state, onCancel })
 
       {/* Progress Bars */}
       {state.isProcessing && (
-        <div className="space-y-2">
-          {/* Main progress bar */}
-          <div className="w-full h-2.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden relative">
-            <div
-              className="h-full bg-gradient-to-r from-indigo-500 to-indigo-600 transition-all duration-300 rounded-full"
-              style={{ width: `${Math.max(5, state.overallProgress)}%` }}
-            />
+        <div className="space-y-3">
+          {/* Main overall progress bar */}
+          <div>
+            <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 mb-1">
+              <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                Overall Batch Progress ({state.currentClipIndex || 1} of {state.totalClipsForCurrentVideo || 1} clips)
+              </span>
+              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                {Math.round(state.overallProgress)}%
+              </span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden relative">
+              <div
+                className="h-full bg-gradient-to-r from-indigo-500 to-indigo-600 transition-all duration-200 rounded-full"
+                style={{ width: `${Math.max(2, state.overallProgress)}%` }}
+              />
+            </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-            <span className="font-medium text-neutral-700 dark:text-neutral-300">
+          {/* Current Clip Progress Bar */}
+          {state.clipProgress !== undefined && state.clipProgress > 0 && (
+            <div className="pt-0.5">
+              <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400 mb-1">
+                <span>Current Clip Encoding:</span>
+                <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                  {Math.round(state.clipProgress)}%
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden relative">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-150 rounded-full"
+                  style={{ width: `${Math.max(2, state.clipProgress)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 pt-0.5">
+            <span className="font-medium text-neutral-700 dark:text-neutral-300 truncate max-w-sm">
               Video {state.currentVideoIndex} of {state.totalVideos}: {state.currentVideoName}
             </span>
-            <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">
-              {Math.round(state.overallProgress)}%
+            <span className="text-[11px] text-neutral-400">
+              100% private in browser • Zero uploads
             </span>
           </div>
         </div>

@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   AlertCircle,
   Globe,
+  Zap,
 } from 'lucide-react';
 import { ProcessingSettings, VideoFile } from '../types';
 import { DURATION_PRESETS, SOCIAL_PRESETS } from '../constants/presets';
@@ -554,9 +555,9 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ mode: 'fast' })}
-                disabled={isProcessing || settings.cropAspect === '9:16'}
+                disabled={isProcessing || settings.cropAspect === '9:16' || settings.bgImage?.enabled}
                 className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
-                  settings.mode === 'fast' && settings.cropAspect === 'original'
+                  settings.mode === 'fast' && settings.cropAspect === 'original' && !settings.bgImage?.enabled
                     ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-xs'
                     : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
                 } disabled:opacity-50`}
@@ -568,7 +569,7 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
                 onClick={() => onUpdateSettings({ mode: 'exact' })}
                 disabled={isProcessing || hasAv1Video}
                 className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
-                  settings.mode === 'exact' || settings.cropAspect === '9:16'
+                  settings.mode === 'exact' || settings.cropAspect === '9:16' || settings.bgImage?.enabled
                     ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-xs'
                     : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
                 } disabled:opacity-40 disabled:cursor-not-allowed`}
@@ -577,21 +578,108 @@ export const DurationControls: React.FC<DurationControlsProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
-              {settings.cropAspect === '9:16'
-                ? 'Re-encoding active to adjust vertical dimensions.'
+              {settings.cropAspect === '9:16' || settings.bgImage?.enabled
+                ? 'Re-encoding active to composite background image and adjust dimensions.'
                 : 'Stream Copy cuts video in under 1 second without quality loss.'}
             </p>
           </div>
         </div>
 
+        {/* Encoding Speed & Resolution Profile */}
+        {(settings.cropAspect === '9:16' || settings.bgImage?.enabled || settings.mode === 'exact') && (
+          <div className="p-3.5 rounded-xl bg-neutral-50/80 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 space-y-2 animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                Encoding Resolution & Speed Profile:
+              </label>
+              <span className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 font-semibold">
+                {settings.quality === '1080p' ? 'Full HD (1080p)' : settings.quality === '540p' ? 'Ultra-Fast (540p)' : 'Fast HD (720p - Recommended)'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {[
+                { id: '720p', label: '720p HD (Recommended)', badge: '⚡ 3.5x Faster', sub: 'Optimized for social media' },
+                { id: '540p', label: '540p Ultra-Fast', badge: '🚀 8x Faster', sub: 'Best for long anime & episodes' },
+                { id: '1080p', label: '1080p Full HD', badge: 'Slowest', sub: 'Maximum fidelity for short clips' },
+              ].map((res) => {
+                const isSelected = (settings.quality || '720p') === res.id;
+                return (
+                  <button
+                    key={res.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ quality: res.id as any })}
+                    disabled={isProcessing}
+                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                      isSelected
+                        ? 'border-indigo-500 bg-white dark:bg-neutral-800 ring-2 ring-indigo-500/30 shadow-xs'
+                        : 'border-neutral-200 dark:border-neutral-700/80 bg-white/70 dark:bg-neutral-900/60 hover:border-neutral-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-0.5">
+                      <span className="text-xs font-bold text-neutral-900 dark:text-white truncate">{res.label}</span>
+                      <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">{res.badge}</span>
+                    </div>
+                    <div className="text-[10px] text-neutral-500 truncate">{res.sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Processing Mode Banner (Explaining why it is Fast or Re-encoding) */}
+        {settings.mode === 'fast' && settings.cropAspect === 'original' && !settings.bgImage?.enabled && !settings.bgm?.enabled ? (
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2.5">
+            <Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <div>
+              <strong>Instant Stream Copy Active:</strong> Splits your video in <strong>under 0.5s per clip</strong> with zero quality degradation.
+            </div>
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/40 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>
+                <strong>Frame Re-encoding Active:</strong> Compositing frames locally in browser ({settings.quality || '720p'} active).
+              </span>
+            </div>
+            {settings.cropAspect === 'original' && !settings.bgImage?.enabled && !settings.bgm?.enabled && (
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ mode: 'fast' })}
+                disabled={isProcessing}
+                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-colors shrink-0"
+              >
+                Switch to Instant Stream Copy (&lt;1s)
+              </button>
+            )}
+          </div>
+        )}
+
         {/* 9:16 Vertical Template Preview & Selection */}
         {settings.cropAspect === '9:16' && (
           <TemplatePreview
             selectedTemplate={settings.templateStyle}
-            onSelectTemplate={(tpl) => onUpdateSettings({ templateStyle: tpl })}
+            onSelectTemplate={(tpl) => {
+              onUpdateSettings({
+                templateStyle: tpl,
+                ...(tpl === 'image'
+                  ? {
+                      bgImage: {
+                        ...settings.bgImage,
+                        enabled: true,
+                        aspectRatio: '9:16',
+                      },
+                    }
+                  : {}),
+              });
+            }}
             headerText={settings.headerText}
             onHeaderTextChange={(text) => onUpdateSettings({ headerText: text })}
             primaryVideo={videos[0]}
+            bgImageSettings={settings.bgImage}
             disabled={isProcessing}
           />
         )}

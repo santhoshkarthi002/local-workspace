@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Header } from './components/Header';
 import { VideoUploader } from './components/VideoUploader';
 import { DurationControls } from './components/DurationControls';
+import { BgImageControls } from './components/BgImageControls';
 import { BgmControls } from './components/BgmControls';
 import { ProcessingBar } from './components/ProcessingBar';
 import { ClipsGallery } from './components/ClipsGallery';
@@ -15,6 +16,7 @@ import {
   ProcessingState,
   ZipExportProgress,
   BgmSettings,
+  BgImageSettings,
 } from './types';
 import { extractVideoMetadata, formatTime } from './utils/formatters';
 import { ffmpegService } from './services/ffmpegService';
@@ -34,6 +36,7 @@ export function App() {
     templateStyle: 'blur',
     headerText: 'WAIT TILL THE END 😱',
     mode: 'fast',
+    quality: '720p',
     rangeMode: 'all',
     rangeStart: 0,
     rangeEnd: undefined,
@@ -44,6 +47,16 @@ export function App() {
       bgmVolume: 0.25,
       originalAudioVolume: 1.0,
       loop: true,
+    },
+    bgImage: {
+      enabled: false,
+      selectedPresetId: 'emerald',
+      scale: 0.8,
+      aspectRatio: '16:9',
+      borderWidth: 8,
+      borderColor: '#22c55e',
+      borderRadius: 0,
+      showFrame: true,
     },
   });
 
@@ -90,6 +103,9 @@ export function App() {
       clips.forEach((c) => URL.revokeObjectURL(c.objectUrl));
       if (settings.bgm.customUrl) {
         URL.revokeObjectURL(settings.bgm.customUrl);
+      }
+      if (settings.bgImage.customUrl) {
+        URL.revokeObjectURL(settings.bgImage.customUrl);
       }
     };
   }, []);
@@ -216,15 +232,46 @@ export function App() {
       updates.cropAspect = 'original';
       updates.mode = 'fast';
     }
-    setSettings((prev) => ({ ...prev, ...updates }));
+    setSettings((prev) => {
+      const next = { ...prev, ...updates };
+      // If switching to original aspect ratio and no BG image/BGM, auto-enable fast mode unless explicitly set
+      if (updates.cropAspect === 'original' && !next.bgImage.enabled && !next.bgm.enabled && !updates.mode) {
+        next.mode = 'fast';
+      }
+      return next;
+    });
   };
 
   // Update optional BGM settings
   const handleUpdateBgm = (updates: Partial<BgmSettings>) => {
-    setSettings((prev) => ({
-      ...prev,
-      bgm: { ...prev.bgm, ...updates },
-    }));
+    setSettings((prev) => {
+      const nextBgm = { ...prev.bgm, ...updates };
+      return {
+        ...prev,
+        bgm: nextBgm,
+        mode: nextBgm.enabled
+          ? 'exact'
+          : prev.cropAspect === 'original' && !prev.bgImage.enabled
+          ? 'fast'
+          : prev.mode,
+      };
+    });
+  };
+
+  // Update Background Image settings
+  const handleUpdateBgImage = (updates: Partial<BgImageSettings>) => {
+    setSettings((prev) => {
+      const nextBg = { ...prev.bgImage, ...updates };
+      return {
+        ...prev,
+        bgImage: nextBg,
+        mode: nextBg.enabled
+          ? 'exact'
+          : prev.cropAspect === 'original' && !prev.bgm.enabled
+          ? 'fast'
+          : prev.mode,
+      };
+    });
   };
 
   // Cancel processing
@@ -314,17 +361,23 @@ export function App() {
         const vidClips = await ffmpegService.processVideo(
           currentVid,
           settings,
-          (clipNum, totalClips, clipName) => {
-            const clipProgress = (clipNum / totalClips) * 100;
-            const overall = overallBase + ((clipNum - 1) / totalClips) * videoWeight;
+          (clipNum, totalClips, clipName, clipPct) => {
+            const overall = overallBase + ((clipNum - 1) + clipPct / 100) / totalClips * videoWeight;
+            const isStreamCopy =
+              settings.mode === 'fast' &&
+              settings.cropAspect === 'original' &&
+              !settings.bgImage.enabled &&
+              !settings.bgm.enabled;
 
             setProcessingState((prev) => ({
               ...prev,
               currentClipIndex: clipNum,
               totalClipsForCurrentVideo: totalClips,
-              clipProgress,
-              overallProgress: Math.min(99, overall),
-              statusMessage: `Extracting ${clipName} (${clipNum}/${totalClips})...`,
+              clipProgress: clipPct,
+              overallProgress: Math.min(99.9, Math.max(0.1, overall)),
+              statusMessage: isStreamCopy
+                ? `Extracting ${clipName} (${clipNum}/${totalClips}) [Instant Stream Copy]...`
+                : `Extracting ${clipName} (${clipNum}/${totalClips}) • ${clipPct}% [${settings.quality || '720p'}]...`,
             }));
           },
           () => cancellationRef.current
@@ -542,6 +595,14 @@ export function App() {
             onUpdateSettings={handleUpdateSettings}
             onGenerateClips={handleGenerateClips}
             isProcessing={processingState.isProcessing}
+          />
+
+          {/* Background Image & Video Framing */}
+          <BgImageControls
+            settings={settings.bgImage}
+            onChange={handleUpdateBgImage}
+            primaryVideo={videos[0]}
+            disabled={processingState.isProcessing}
           />
 
           {/* Optional Background Music (BGM) */}
